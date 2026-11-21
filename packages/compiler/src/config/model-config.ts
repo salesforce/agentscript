@@ -117,7 +117,13 @@ export function extractBlockParams(
     // Skip internal properties
     if (key.startsWith('__') || key === 'description') continue;
 
-    const extractedValue = extractExpressionValue(value);
+    // A top-level `None` param is unsupported: leave it out and warn below,
+    // so it cannot override an inherited value with null. `None` nested
+    // inside a dict or list param is still emitted as null.
+    const extractedValue =
+      (value as { __kind?: string } | null)?.__kind === 'NoneLiteral'
+        ? undefined
+        : extractExpressionValue(value);
 
     if (extractedValue !== undefined) {
       result[key] = extractedValue;

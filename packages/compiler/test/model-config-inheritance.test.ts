@@ -525,3 +525,90 @@ subagent topic4:
     });
   });
 });
+
+describe('model_config params containing None', () => {
+  const NONE_WARNING = /Unsupported parameter value type "NoneLiteral"/;
+
+  it('should drop a top-level None param with a warning', () => {
+    const source = `
+config:
+    developer_name: "TestAgent"
+
+subagent order_management:
+    description: "Order management"
+    model_config:
+        model: "model://gpt-4"
+        params:
+            temperature: 0.7
+            stop: None
+    reasoning:
+        instructions: ->
+            | Help with orders
+`;
+    const { output, diagnostics } = compileSource(source);
+
+    const orderNode = findNode(output, 'order_management', 'subagent');
+    expect(orderNode.model_configuration!.configuration).toStrictEqual({
+      temperature: 0.7,
+    });
+    expect(diagnostics.filter(d => NONE_WARNING.test(d.message))).toHaveLength(
+      1
+    );
+  });
+
+  it('should not let a topic None param override the global value', () => {
+    const source = `
+config:
+    developer_name: "TestAgent"
+
+model_config:
+    model: "model://gpt-4"
+    params:
+        temperature: 0.7
+        max_tokens: 2000
+
+subagent order_management:
+    description: "Order management"
+    model_config:
+        params:
+            temperature: None
+    reasoning:
+        instructions: ->
+            | Help with orders
+`;
+    const { output, diagnostics } = compileSource(source);
+
+    const orderNode = findNode(output, 'order_management', 'subagent');
+    expect(orderNode.model_configuration!.configuration).toStrictEqual({
+      temperature: 0.7,
+      max_tokens: 2000,
+    });
+    expect(diagnostics.filter(d => NONE_WARNING.test(d.message))).toHaveLength(
+      1
+    );
+  });
+
+  it('should preserve None nested inside a list param as null', () => {
+    const source = `
+config:
+    developer_name: "TestAgent"
+
+subagent order_management:
+    description: "Order management"
+    model_config:
+        model: "model://gpt-4"
+        params:
+            stop: [None, "END"]
+    reasoning:
+        instructions: ->
+            | Help with orders
+`;
+    const { output, diagnostics } = compileSource(source);
+
+    const orderNode = findNode(output, 'order_management', 'subagent');
+    expect(orderNode.model_configuration!.configuration).toStrictEqual({
+      stop: [null, 'END'],
+    });
+    expect(diagnostics.filter(d => NONE_WARNING.test(d.message))).toEqual([]);
+  });
+});
