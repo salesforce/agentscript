@@ -471,6 +471,30 @@ variables:
     expect(sv!.default).toBe(-1);
   });
 
+  it.each([
+    { type: 'number', literal: '+1', expected: 1 },
+    { type: 'number', literal: '+0', expected: 0 },
+    { type: 'number', literal: '+(-1)', expected: -1 },
+    {
+      type: 'object',
+      literal: '{"positive": +1, "negative": -2}',
+      expected: { positive: 1, negative: -2 },
+    },
+    { type: 'list[number]', literal: '[+1, -2, +0]', expected: [1, -2, 0] },
+  ])(
+    'preserves unary plus in $type default $literal',
+    ({ type, literal, expected }) => {
+      const result = compileSource(
+        agentSource(`
+variables:
+    signed: mutable ${type} = ${literal}`)
+      );
+
+      expect(result.diagnostics).toEqual([]);
+      expect(findStateVar(result, 'signed')!.default).toStrictEqual(expected);
+    }
+  );
+
   it('should handle variable with False default value', () => {
     const result = compileSource(
       agentSource(`
