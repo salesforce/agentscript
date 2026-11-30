@@ -31,30 +31,13 @@ import {
 } from '@agentscript/language';
 import { DiagnosticSeverity } from '@agentscript/types';
 import {
+  extractBooleanValue,
+  extractSequenceItems,
   extractStringSequence,
   extractStringValue,
   getBlockRange,
   getFieldLineRange,
 } from '../utils.js';
-
-function extractBooleanValue(value: unknown): boolean | undefined {
-  if (typeof value === 'boolean') return value;
-  if (value == null || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  if (
-    (record.__kind === 'BooleanValue' || record.__kind === 'BooleanLiteral') &&
-    typeof record.value === 'boolean'
-  ) {
-    return record.value;
-  }
-  return undefined;
-}
-
-function extractSequenceItems(value: unknown): unknown[] {
-  if (value == null || typeof value !== 'object') return [];
-  const items = (value as { items?: unknown[] }).items;
-  return Array.isArray(items) ? items : [];
-}
 
 /**
  * Build a set of locales declared on a language block from its `default_locale`
@@ -68,19 +51,9 @@ function collectLocales(language: AstNodeLike): Set<string> {
 }
 
 /**
- * Build a set containing just a language block's `default_locale` (if any).
- * Used for the voice-language fallback, which only ever resolves to the agent's
- * default locale, never its additional_locales (see `compileAgentLanguageFallback`
- * in the compiler).
- */
-function collectDefaultLocale(language: AstNodeLike): Set<string> {
-  const defaultLocale = extractStringValue(language.default_locale);
-  return defaultLocale ? new Set([defaultLocale]) : new Set();
-}
-
-/**
  * The voice languages in effect: the explicit `modality voice: language` locales, or the agent-language
- * fallback (default locale only, or every agent locale for `all_additional_locales: True`).
+ * fallback for an omitted voice `language:` block or `all_additional_locales: True` (the agent's
+ * default locale plus its additional_locales, see `compileAgentAllLocales` in the compiler).
  * Undefined when the voice block declares neither a language nor language_settings.
  */
 function resolveEffectiveVoiceLocales(
@@ -104,9 +77,7 @@ function resolveEffectiveVoiceLocales(
   const textLanguage = root.language as AstNodeLike | undefined;
   const hasTextLanguage = !!textLanguage && typeof textLanguage === 'object';
   const locales = hasTextLanguage
-    ? allAdditionalLocales === true
-      ? collectLocales(textLanguage)
-      : collectDefaultLocale(textLanguage)
+    ? collectLocales(textLanguage)
     : new Set<string>();
   // compileAgentAllLocales keeps the voice default, so language_settings may target it.
   // It returns nothing without an agent language block, so only add it then.
@@ -138,15 +109,12 @@ class VoiceLanguageValidationPass implements LintPass {
       isNamedMap(voiceSettings) && voiceSettings.size > 0;
     if (!hasVoiceLanguage && !hasVoiceSettings) return;
 
-    // Explicit 'all_additional_locales: True' expands eagerly to the agent's full
-    // locale set (see compileAgentAllLocales); an omitted voice.language block falls
-    // back to just the agent's default_locale (see compileAgentLanguageFallback).
+    // Explicit 'all_additional_locales: True' and an omitted voice.language block both
+    // expand eagerly to the agent's full locale set (see compileAgentAllLocales).
     // On the all-locales path the compiler keeps voice.language's own default_locale
-    // as the first (start) language and accepts any supported locale there (it
-    // validates the code itself), but still ignores additional_locales. So lint does
-    // not require the voice default to be declared in the text language block on that
-    // path; it only treats it as a valid language_settings key. The declared-subset
-    // check below applies to the explicit path only.
+    // as the first (start) language but ignores additional_locales. Lint therefore
+    // checks only the voice default against the declared text locales on that path
+    // (Check A below), and treats it as a valid language_settings key.
     const allAdditionalLocales = hasVoiceLanguage
       ? extractBooleanValue(voiceLanguage.all_additional_locales)
       : undefined;
@@ -159,23 +127,28 @@ class VoiceLanguageValidationPass implements LintPass {
     const effectiveVoiceLocales = resolveEffectiveVoiceLocales(root, voice);
 
     // Check A: the voice languages must be a subset of the top-level text languages.
-    // Only the agent-level 'all_additional_locales: True' lifts this requirement: it opens
-    // the text language block to every supported locale, so there is no declared subset
-    // to check against. The voice block's own flag does not.
-    if (hasVoiceLanguage && !usesAgentLanguageFallback) {
+    // The agent-level 'all_additional_locales: True' lifts this requirement: it opens the
+    // text language block to every supported locale, so there is no declared subset to
+    // check against. The voice block's own flag does not: with voice
+    // 'all_additional_locales: True' the voice default is still checked, but
+    // additional_locales is ignored by the compiler and so is not.
+    if (hasVoiceLanguage) {
       const textLanguage = root.language as AstNodeLike | undefined;
 
       if (!textLanguage || typeof textLanguage !== 'object') {
         // Voice languages are defined but no text 'language' block exists.
-        attachDiagnostic(
-          voice,
-          lintDiagnostic(
-            getBlockRange(voiceLanguage),
-            "Voice languages are defined but no 'language' block exists. Define 'default_locale' and/or 'additional_locales'.",
-            DiagnosticSeverity.Warning,
-            'voice-language-missing-language-block'
-          )
-        );
+        // The all-locales path emits nothing without one, so only the explicit path warns.
+        if (!usesAgentLanguageFallback) {
+          attachDiagnostic(
+            voice,
+            lintDiagnostic(
+              getBlockRange(voiceLanguage),
+              "Voice languages are defined but no 'language' block exists. Define 'default_locale' and/or 'additional_locales'.",
+              DiagnosticSeverity.Warning,
+              'voice-language-missing-language-block'
+            )
+          );
+        }
       } else if (
         extractBooleanValue(textLanguage.all_additional_locales) !== true
       ) {
@@ -194,20 +167,22 @@ class VoiceLanguageValidationPass implements LintPass {
           );
         }
 
-        const additionalLocales = extractStringSequence(
-          voiceLanguage.additional_locales
-        );
-        for (const locale of additionalLocales) {
-          if (!textLocales.has(locale)) {
-            attachDiagnostic(
-              voiceLanguage,
-              lintDiagnostic(
-                getBlockRange(voiceLanguage.additional_locales),
-                `Voice language '${locale}' is not declared in the language block. Add it to 'default_locale' or 'additional_locales'.`,
-                DiagnosticSeverity.Error,
-                'voice-language-not-declared'
-              )
-            );
+        if (!usesAgentLanguageFallback) {
+          const additionalLocales = extractStringSequence(
+            voiceLanguage.additional_locales
+          );
+          for (const locale of additionalLocales) {
+            if (!textLocales.has(locale)) {
+              attachDiagnostic(
+                voiceLanguage,
+                lintDiagnostic(
+                  getBlockRange(voiceLanguage.additional_locales),
+                  `Voice language '${locale}' is not declared in the language block. Add it to 'default_locale' or 'additional_locales'.`,
+                  DiagnosticSeverity.Error,
+                  'voice-language-not-declared'
+                )
+              );
+            }
           }
         }
       }

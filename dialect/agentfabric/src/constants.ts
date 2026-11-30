@@ -59,6 +59,7 @@ export const Namespace = {
   Subagent: 'subagent',
   Generator: 'generator',
   Executor: 'executor',
+  Handoff: 'handoff',
   Router: 'router',
   Echo: 'echo',
 } as const;
@@ -79,6 +80,7 @@ export const TRANSITION_TARGET_NAMESPACES: Namespace[] = [
   Namespace.Subagent,
   Namespace.Generator,
   Namespace.Executor,
+  Namespace.Handoff,
   Namespace.Router,
   Namespace.Echo,
 ];

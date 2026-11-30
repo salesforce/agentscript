@@ -79,13 +79,29 @@ describe('compileSource: recommended_prompts value validation', () => {
     );
   });
 
-  test('flags per-string length over 50 characters', () => {
+  test('flags per-string length over 100 characters', () => {
     const { diagnostics } = compileSource(
-      buildSource({ starterPrompts: yamlPrompts(3, 51) })
+      buildSource({ starterPrompts: yamlPrompts(3, 101) })
     );
     expect(diagnostics.map(d => d.code)).toContain(
       'recommended-prompts-length'
     );
+  });
+
+  test('100-character prompts compile clean and are emitted', () => {
+    const prompt = 'x'.repeat(100);
+    const { output, diagnostics } = compileSource(
+      buildSource({ starterPrompts: yamlPrompts(3, 100) })
+    );
+    const recCodes = diagnostics
+      .map(d => d.code)
+      .filter(c => c?.startsWith('recommended-prompts'));
+    expect(recCodes).toEqual([]);
+
+    const outputRecord = output as unknown as Record<string, unknown>;
+    const agentVersion = outputRecord.agent_version as Record<string, unknown>;
+    const recs = agentVersion.recommended_prompts as Record<string, unknown>;
+    expect(recs.starter_prompts).toEqual([prompt, prompt, prompt]);
   });
 
   test('a valid configuration compiles clean and emits the block', () => {

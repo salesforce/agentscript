@@ -469,6 +469,23 @@ describe('missing-value diagnostic', () => {
 // =============================================================================
 
 describe('missing-type diagnostic', () => {
+  it('reports missing type for a connected_subagent output with no type', () => {
+    const source = `connected_subagent ASA:
+    label: "ASA"
+    target: "agent://ASA"
+    description: "Handles support"
+    outputs:
+        emailCaseId: string
+        endUserContactId
+`;
+    const diags = getAllDiagnostics(source);
+    const missing = diags.filter(d => d.code === 'missing-type');
+    expect(missing).toHaveLength(1);
+    expect(missing[0].message).toContain(
+      "Missing type for outputs 'endUserContactId'"
+    );
+  });
+
   it('reports missing type for a TypedMap entry (e.g., hack: in outputs)', () => {
     const source = `start_agent greeting:
   actions:

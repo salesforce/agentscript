@@ -25,6 +25,7 @@ import {
   ActionsBlock,
   ReasoningActionBlock,
   InputsBlock,
+  OutputsBlock,
   withCst,
   parseResult,
   emitIndent,
@@ -492,6 +493,14 @@ export const ConnectedSubagentBlock = NamedBlock(
       'Message to display while the connected agent is executing.'
     ),
     inputs: InputsBlock,
+    outputs: OutputsBlock.describe(
+      'Outputs to read back from the related agent after it returns. ' +
+        'Each entry has a name and a type. ' +
+        'The name is the name of the output to read back. ' +
+        'The type is the expected type of the output on the related agent. ' +
+        'Use `list[type]` when the value is a list of that type. ' +
+        'For example `caseStatus: string` or `caseIds: list[id]`.'
+    ),
     after_response: ProcedureValue.describe(
       'Procedures that run after the connected agent returns a response. ' +
         'Supports run/set/if/transition for post-response state updates and handoffs.'

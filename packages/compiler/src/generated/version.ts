@@ -14,6 +14,6 @@
  * `scripts/generate-zod-schema.sh` to update.
  */
 
-export const DSL_VERSION = '0.0.3.rc139';
-export const DSL_GIT_SHA = 'c4a51f06ffa74514bdcaa87cdf2f5ed497fe2605';
-export const DSL_GIT_DATE = '2026-11-03 17:07:39 -0500';
+export const DSL_VERSION = '0.0.3.rc149';
+export const DSL_GIT_SHA = 'a8d07dbe79a514906d82af50dbe504097d35cf56';
+export const DSL_GIT_DATE = '2026-11-26 06:24:12 +0000';

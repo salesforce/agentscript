@@ -2787,7 +2787,7 @@ echo done:
   it('does not flag the customer-support fixture (first artifact uses append:False)', () => {
     const agentPath = resolve(
       __dirname,
-      './resources/agentfabric-customer-support-netwrok.agent'
+      './resources/agentfabric-customer-support-network.agent'
     );
     const source = readFileSync(agentPath, 'utf8');
     const result = parseAndLintSource(source);

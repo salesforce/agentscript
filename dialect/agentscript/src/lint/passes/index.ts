@@ -26,7 +26,10 @@ import {
 import { typeMapAnalyzer } from './type-map.js';
 import { reasoningActionsAnalyzer } from './reasoning-actions.js';
 import { actionIoRule } from './action-io.js';
-import { actionTypeCheckRule } from './action-type-check.js';
+import {
+  actionTypeCheckRule,
+  connectedAgentOutputTypeCheckRule,
+} from './action-type-check.js';
 import { availableWhenTypeCheckRule } from './available-when-type-check.js';
 import { functionArgumentTypeCheckRule } from './function-argument-type-check.js';
 import { variableDefaultTypeCheckRule } from './variable-default-type-check.js';
@@ -36,6 +39,7 @@ import {
   collectSetVariablesTargets,
 } from './set-variables-io.js';
 import { setVariablesChainingRule } from './set-variables-chaining.js';
+import { handoffOutputSetRule } from './handoff-output-set.js';
 import { instructionTemplateSyntaxPass } from './instruction-template-syntax.js';
 import {
   renderRulesRule,
@@ -82,7 +86,10 @@ export {
 } from './render-rules.js';
 export { actionIoRule, analyzeActionIo, isRequiredInput } from './action-io.js';
 export type { ActionInvocation, ActionIoIssue } from './action-io.js';
-export { actionTypeCheckRule } from './action-type-check.js';
+export {
+  actionTypeCheckRule,
+  connectedAgentOutputTypeCheckRule,
+} from './action-type-check.js';
 export { availableWhenTypeCheckRule } from './available-when-type-check.js';
 export {
   functionArgumentTypeCheckRule,
@@ -92,6 +99,7 @@ export { variableDefaultTypeCheckRule } from './variable-default-type-check.js';
 export { askForRule } from './ask-for.js';
 export { setVariablesIoRule } from './set-variables-io.js';
 export { setVariablesChainingRule } from './set-variables-chaining.js';
+export { handoffOutputSetRule } from './handoff-output-set.js';
 export {
   renderRulesRule,
   renderRuleScopePass,
@@ -158,10 +166,12 @@ export function defaultRules(): LintPass[] {
     variableDefaultTypeCheckRule(),
     askForRule(),
     actionTypeCheckRule(),
+    connectedAgentOutputTypeCheckRule(),
     availableWhenTypeCheckRule(),
     functionArgumentTypeCheckRule(),
     setVariablesIoRule(),
     setVariablesChainingRule(),
+    handoffOutputSetRule(),
     renderRulesRule(),
     renderRuleScopePass(),
     instructionTemplateSyntaxPass(),

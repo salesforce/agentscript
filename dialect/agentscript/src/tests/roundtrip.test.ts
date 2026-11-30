@@ -1637,6 +1637,14 @@ describe('normalized round-trips — procedures', () => {
     expect(emitDocument(ast)).toBe(expected);
   });
 
+  test('ask for with multiple targets', () => {
+    expectNormalizedRoundTrip(`workflow intake:
+    description: "Gather an address."
+    step collect_address: ->
+        ask for @variables.street, @variables.city, @variables.zip
+            instructions: "What is your address?"`);
+  });
+
   test('after_reasoning without arrow', () => {
     expectNormalizedRoundTrip(`topic main:
     label: "Main"

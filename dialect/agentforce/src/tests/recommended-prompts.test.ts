@@ -197,21 +197,35 @@ start_agent main:
     });
   });
 
-  describe('per-string length (1-50)', () => {
-    it('errors when an entry exceeds 50 characters (YAML)', () => {
+  describe('per-string length (1-100)', () => {
+    it('errors when an entry exceeds 100 characters (YAML)', () => {
       const diags = runLint(
-        buildSource({ starterPrompts: yamlPrompts(3, 51) })
+        buildSource({ starterPrompts: yamlPrompts(3, 101) })
       );
       const rec = diags.filter(d => d.code === 'recommended-prompts-length');
       expect(rec.length).toBeGreaterThanOrEqual(1);
-      expect(rec[0].message).toContain('between 1 and 50 characters');
+      expect(rec[0].message).toContain('between 1 and 100 characters');
     });
 
-    it('errors when an entry exceeds 50 characters (inline)', () => {
+    it('errors when an entry exceeds 100 characters (inline)', () => {
       const diags = runLint(
-        buildSource({ starterPrompts: inlinePrompts(3, 51) })
+        buildSource({ starterPrompts: inlinePrompts(3, 101) })
       );
       expect(codesOf(diags)).toContain('recommended-prompts-length');
+    });
+
+    it('no length error for exactly 100-character entries (upper bound, YAML)', () => {
+      const diags = runLint(
+        buildSource({ starterPrompts: yamlPrompts(3, 100) })
+      );
+      expect(codesOf(diags)).not.toContain('recommended-prompts-length');
+    });
+
+    it('no length error for exactly 100-character entries (upper bound, inline)', () => {
+      const diags = runLint(
+        buildSource({ starterPrompts: inlinePrompts(3, 100) })
+      );
+      expect(codesOf(diags)).not.toContain('recommended-prompts-length');
     });
 
     it('no length error for valid entries', () => {
@@ -225,7 +239,7 @@ start_agent main:
       const diags = runLint(buildSource({ starterPrompts: yamlPrompts(3, 0) }));
       const rec = diags.filter(d => d.code === 'recommended-prompts-length');
       expect(rec.length).toBeGreaterThanOrEqual(1);
-      expect(rec[0].message).toContain('between 1 and 50 characters');
+      expect(rec[0].message).toContain('between 1 and 100 characters');
     });
 
     it('errors on an empty entry (0 chars, inline)', () => {

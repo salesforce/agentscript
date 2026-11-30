@@ -24,6 +24,7 @@ import {
   extractStringValue,
   extractSourcedString,
   extractSourcedBoolean,
+  extractBooleanValue,
   extractSourcedDescription,
   getExpressionName,
   iterateNamedMap,
@@ -192,6 +193,12 @@ function compileSurface(
   }
   if (inputs.length > 0) {
     surface.input_parameters = inputs;
+  }
+
+  // Emit capabilities only when explicitly set
+  const a2uiEnabled = extractBooleanValue(def.capabilities?.a2ui_enabled);
+  if (a2uiEnabled !== undefined) {
+    surface.capabilities = { a2ui_enabled: a2uiEnabled };
   }
 
   return surface as Surface;

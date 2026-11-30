@@ -47,7 +47,17 @@ const MUST_NOT_BE_EMPTY = [
   'modality',
   'access',
   'context',
+  'processors',
 ] as const;
+
+/**
+ * Sections of a top-level block that, along with each entry in them, only
+ * carry settings. A bare `output:` or `groundedness:` picks no model, so it
+ * does nothing.
+ */
+const SECTIONS_MUST_NOT_BE_EMPTY = {
+  processors: ['input', 'output'],
+} as const;
 
 /**
  * Named collections whose *entries* have no single required field but must
@@ -55,6 +65,10 @@ const MUST_NOT_BE_EMPTY = [
  * checked with the same emptiness test as a top-level block.
  */
 const ENTRIES_MUST_NOT_BE_EMPTY = ['modality'] as const;
+
+function isBlock(value: unknown): value is AstNodeLike {
+  return !!value && typeof value === 'object';
+}
 
 /**
  * A block is empty when it holds no authored content. Collection blocks expose
@@ -89,7 +103,7 @@ function reportEmpty(block: AstNodeLike, label: string): void {
 class EmptyBlockPass implements LintPass {
   readonly id = storeKey('empty-block-agentforce');
   readonly description =
-    'Flags blocks (connection, knowledge, modality, …) written with no content';
+    'Flags blocks (connection, knowledge, modality, processors, …) written with no content';
 
   run(_store: PassStore, root: AstRoot): void {
     for (const key of MUST_NOT_BE_EMPTY) {
@@ -111,6 +125,24 @@ class EmptyBlockPass implements LintPass {
         if (hasDiagnostic(entry as AstNodeLike, 'unknown-variant')) continue;
         if (isEmptyBlock(entry as AstNodeLike))
           reportEmpty(entry as AstNodeLike, `${key} ${name}`);
+      }
+    }
+
+    for (const [key, sections] of Object.entries(SECTIONS_MUST_NOT_BE_EMPTY)) {
+      const block = (root as Record<string, unknown>)[key];
+      if (!isBlock(block)) continue;
+      for (const section of sections) {
+        const sectionBlock = (block as Record<string, unknown>)[section];
+        if (!isBlock(sectionBlock)) continue;
+        const label = `${key}.${section}`;
+        if (isEmptyBlock(sectionBlock)) {
+          reportEmpty(sectionBlock, label);
+          continue;
+        }
+        for (const [name, entry] of Object.entries(sectionBlock)) {
+          if (name.startsWith('__') || !isBlock(entry)) continue;
+          if (isEmptyBlock(entry)) reportEmpty(entry, `${label}.${name}`);
+        }
       }
     }
   }

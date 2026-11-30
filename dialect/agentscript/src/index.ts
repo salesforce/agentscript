@@ -129,6 +129,7 @@ export {
   isRequiredInput,
   extractActionSignature,
   actionTypeCheckRule,
+  connectedAgentOutputTypeCheckRule,
   parseFormatRef,
   validateStatements,
   instructionTemplateSyntaxPass,
@@ -157,6 +158,12 @@ export type {
 } from './lint/passes/index.js';
 
 export { createLintEngine } from './lint/index.js';
+export {
+  SCRIPT_TYPE_TO_OUTPUT_TYPE,
+  outputDeclarationType,
+  scriptOutputType,
+} from './output-types.js';
+export type { ScriptOutputType } from './output-types.js';
 
 export const agentscriptDialect: DialectConfig = {
   name: DIALECT_NAME,

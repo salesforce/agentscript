@@ -487,10 +487,10 @@ export function parseRunStatement(
 }
 
 /**
- * Parse `ask for @variables.X <INDENT> instructions: "..." <DEDENT>`.
+ * Parse `ask for @variables.X[, @variables.Y ...] <INDENT> instructions: "..." <DEDENT>`.
  *
- * Produces a `collect_statement` node with a `target` field (the variable
- * expression) and a `body` field holding a `mapping` (with the `instructions:`
+ * Produces a `collect_statement` node with one `target` field per variable
+ * expression and a `body` field holding a `mapping` (with the `instructions:`
  * element). Mirrors the tree-sitter grammar's collect_statement rule: `ask for`
  * is a two-word operator (like `available when`), so there is no colon after the
  * target. (The CST node retains its internal `collect_statement` name.)
@@ -540,6 +540,18 @@ export function parseCollectStatement(
     }
   } else {
     addMissingTarget(ctx, node);
+  }
+
+  // Additional comma-separated targets (`ask for @variables.a, @variables.b`).
+  while (ctx.peekKind() === TokenKind.COMMA) {
+    ctx.addAnonymousChild(node, ctx.consume());
+    const target = parseExpression(ctx, 0);
+    if (!target) {
+      // A trailing comma (`ask for @variables.a,`) leaves a missing target.
+      addMissingTarget(ctx, node);
+      break;
+    }
+    node.appendChild(wrapExpression(ctx, target), 'target');
   }
 
   // Inline comment after the target (before the indented body). `ask for` is

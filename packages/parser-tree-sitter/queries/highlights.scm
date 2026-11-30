@@ -166,8 +166,8 @@
 
 ; Built-in functions get a more specific capture (still the `function` token
 ; type downstream). NOTE: this #any-of? list must be kept in sync by hand with
-; BUILTIN_CATALOG in packages/language/src/lint/function-catalog.ts — tree-sitter
-; queries can't import TypeScript. The pure-TS highlighter imports that catalog
+; BUILTIN_FUNCTION_NAMES in packages/types/src/functions.ts — tree-sitter
+; queries can't import TypeScript. The pure-TS highlighter imports that list
 ; directly, so this is the only hand-mirrored copy.
 ((call_expression
   function: (expression (atom (id) @function.builtin)))

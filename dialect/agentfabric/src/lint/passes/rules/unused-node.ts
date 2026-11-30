@@ -65,6 +65,7 @@ class UnusedNodePass implements LintPass {
           label: 'Executor',
           group: root.executor,
         },
+        { namespace: Namespace.Handoff, label: 'Handoff', group: root.handoff },
         { namespace: Namespace.Router, label: 'Router', group: root.router },
         { namespace: Namespace.Echo, label: 'Echo', group: root.echo },
         {

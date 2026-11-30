@@ -5,6 +5,15 @@
  * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
  */
 
+import {
+  BinaryExpression,
+  BooleanLiteral,
+  ListLiteral,
+  NoneLiteral,
+  TernaryExpression,
+  inferExpressionType,
+} from '@agentscript/language';
+
 /**
  * Shared utilities used by both lint rules and the compiler.
  * These are pure functions with no compiler-specific logic.
@@ -55,3 +64,33 @@ export function listActionDefInputNames(
  * in the action's `inputs:` map.
  */
 export const IMPLICIT_WITH_PARAMS = new Set(['http_headers']);
+
+export function isDefinitelyNonObject(expr: unknown): boolean {
+  if (expr instanceof NoneLiteral || expr instanceof ListLiteral) return true;
+  if (expr instanceof TernaryExpression) {
+    if (expr.condition instanceof BooleanLiteral) {
+      return isDefinitelyNonObject(
+        expr.condition.value ? expr.consequence : expr.alternative
+      );
+    }
+    return (
+      isDefinitelyNonObject(expr.consequence) &&
+      isDefinitelyNonObject(expr.alternative)
+    );
+  }
+  if (
+    expr instanceof BinaryExpression &&
+    (expr.operator === 'and' || expr.operator === 'or')
+  ) {
+    if (expr.left instanceof BooleanLiteral) {
+      const selectsRight =
+        expr.operator === 'and' ? expr.left.value : !expr.left.value;
+      return isDefinitelyNonObject(selectsRight ? expr.right : expr.left);
+    }
+    return (
+      isDefinitelyNonObject(expr.left) && isDefinitelyNonObject(expr.right)
+    );
+  }
+  const type = inferExpressionType(expr);
+  return type === 'string' || type === 'number' || type === 'boolean';
+}

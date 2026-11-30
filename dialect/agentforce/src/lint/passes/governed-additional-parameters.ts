@@ -11,9 +11,10 @@
  * entry:
  *   - FORBIDDEN_ADDITIONAL_PARAMS — suffix → hard-error message. These have no
  *     runtime replacement, so they carry a bespoke message and emit an Error.
- *   - DEPRECATED_ADDITIONAL_PARAMS — suffix → its config.runtime.* replacement
- *     field. The deprecation message is interpolated from the destination, and
- *     the diagnostic is a Warning tagged Deprecated (strike-through in editors).
+ *   - DEPRECATED_ADDITIONAL_PARAMS — suffix → the path of its first-class
+ *     replacement (config.runtime.* or processors.*). The deprecation message
+ *     is interpolated from that path, and the diagnostic is a Warning tagged
+ *     Deprecated (strike-through in editors).
  * Any other (ungoverned) additional_parameter__ field is allowed but flagged as
  * experimental with a Warning, since it is passed to the runtime unvalidated.
  *
@@ -38,17 +39,23 @@ const DEPRECATED_CODE = 'deprecated-additional-parameter';
 const EXPERIMENTAL_CODE = 'experimental-additional-parameter';
 
 /**
- * Deprecated additional_parameter__ suffixes → their config.runtime.* replacement
- * field. Exported so tests derive their cases from this single source of truth.
+ * Deprecated additional_parameter__ suffixes → the full path of their
+ * first-class replacement. Exported so tests derive their cases from this
+ * single source of truth.
  */
 export const DEPRECATED_ADDITIONAL_PARAMS: ReadonlyMap<string, string> =
   new Map([
-    ['reset_to_initial_node', 'reset_to_initial_node'],
-    ['disable_groundedness', 'groundedness'],
-    ['enable_groundedness', 'groundedness'],
-    ['disable_streaming', 'streaming'],
-    ['disable_citation', 'citation'],
-    ['enable_thought_chunks', 'thought_chunks'],
+    ['reset_to_initial_node', 'config.runtime.reset_to_initial_node'],
+    ['disable_groundedness', 'config.runtime.groundedness'],
+    ['enable_groundedness', 'config.runtime.groundedness'],
+    ['disable_streaming', 'config.runtime.streaming'],
+    ['disable_citation', 'config.runtime.citation'],
+    ['enable_thought_chunks', 'config.runtime.thought_chunks'],
+    ['groundedness_model', 'processors.output.groundedness.model_config'],
+    [
+      'pre_agent_classifier_short_circuit_model',
+      'processors.input.short_circuit.model_config',
+    ],
   ]);
 
 /** Forbidden additional_parameter__ suffixes → hard-error message (no runtime replacement). */
@@ -59,8 +66,8 @@ const FORBIDDEN_ADDITIONAL_PARAMS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-function deprecationMessage(suffix: string, runtimeField: string): string {
-  return `The ${PREFIX}${suffix} parameter is deprecated and will be removed in a future release. Use config.runtime.${runtimeField} instead.`;
+function deprecationMessage(suffix: string, replacement: string): string {
+  return `The ${PREFIX}${suffix} parameter is deprecated and will be removed in a future release. Use ${replacement} instead.`;
 }
 
 function experimentalMessage(suffix: string): string {
@@ -82,7 +89,7 @@ class GovernedAdditionalParametersPass implements LintPass {
       const suffix = lowerKey.slice(PREFIX.length);
 
       const forbiddenMessage = FORBIDDEN_ADDITIONAL_PARAMS.get(suffix);
-      const runtimeField = DEPRECATED_ADDITIONAL_PARAMS.get(suffix);
+      const replacement = DEPRECATED_ADDITIONAL_PARAMS.get(suffix);
 
       let message: string;
       let severity: DiagnosticSeverity;
@@ -92,8 +99,8 @@ class GovernedAdditionalParametersPass implements LintPass {
         message = forbiddenMessage;
         severity = DiagnosticSeverity.Error;
         code = DISABLED_CODE;
-      } else if (runtimeField !== undefined) {
-        message = deprecationMessage(suffix, runtimeField);
+      } else if (replacement !== undefined) {
+        message = deprecationMessage(suffix, replacement);
         severity = DiagnosticSeverity.Warning;
         code = DEPRECATED_CODE;
         // Deprecations strike the field through in editors; errors have no tag.

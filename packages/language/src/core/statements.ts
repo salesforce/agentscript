@@ -891,8 +891,10 @@ export class TransitionStatement extends AstNodeBase implements Statement {
 }
 
 /**
- * `ask for @variables.X` + `instructions: "..."` — sugar for gathering a single
- * variable from the user, one field at a time, inside reasoning.instructions.
+ * `ask for @variables.X[, @variables.Y ...]` + `instructions: "..."` — sugar for
+ * gathering one or more variables from the user inside reasoning.instructions.
+ * Several comma-separated targets share one set of instructions and are asked
+ * for together; the compiler accepts more than one only in a workflow step.
  * (The internal AST/CST names keep the `Collect`/`collect_statement` spelling.)
  *
  * The `instructions:` are paraphrasable guidance: the compiler lowers them into
@@ -910,20 +912,45 @@ export class TransitionStatement extends AstNodeBase implements Statement {
 export class CollectClause extends AstNodeBase implements Statement {
   readonly __kind = 'CollectClause';
 
+  /**
+   * Variables after the first, for `ask for @variables.a, @variables.b`. Only
+   * workflow steps accept more than one variable. Absent for a single-variable
+   * `ask for`, so that AST has exactly the shape it always had.
+   */
+  declare additionalTargets?: Expression[];
+
   constructor(
     public target: Expression,
-    public instructions: Expression
+    public instructions: Expression,
+    additionalTargets?: Expression[]
   ) {
     super();
+    if (additionalTargets && additionalTargets.length > 0) {
+      this.additionalTargets = additionalTargets;
+    }
+  }
+
+  /**
+   * Every variable to gather, in source order. A getter, so AST walkers, which
+   * enumerate own properties, see `target` and `additionalTargets` only once.
+   */
+  get targets(): Expression[] {
+    return [this.target, ...(this.additionalTargets ?? [])];
   }
 
   __emit(ctx: EmitContext): string {
     const indent = emitIndent(ctx);
     const bodyCtx = { ...ctx, indent: ctx.indent + 1 };
     const bodyIndent = emitIndent(bodyCtx);
-    const targetText = this.target
-      ? this.target.__emit({ ...ctx, indent: 0 })
-      : (this.__cst?.node?.childForFieldName('target')?.text ?? '');
+    // Fall back to the CST text for a target that failed to parse.
+    const targetNodes = this.__cst?.node?.childrenForFieldName('target') ?? [];
+    const targetText = this.targets
+      .map((target, i) =>
+        target
+          ? target.__emit({ ...ctx, indent: 0 })
+          : (targetNodes[i]?.text ?? '')
+      )
+      .join(', ');
     const instructionsText = this.instructions
       ? this.instructions.__emit({ ...ctx, indent: 0 })
       : '';
@@ -937,8 +964,9 @@ export class CollectClause extends AstNodeBase implements Statement {
     node: SyntaxNode,
     parseExpr: (n: SyntaxNode) => Expression
   ): Parsed<CollectClause> {
-    const targetNode = node.childForFieldName('target');
-    const target = targetNode ? parseExpr(targetNode) : null!;
+    const [target = null!, ...additionalTargets] = node
+      .childrenForFieldName('target')
+      .map(targetNode => parseExpr(targetNode));
 
     // The body is a `mapping`; find the `instructions:` element's value. The
     // removed `message:` key is detected here to surface a migration diagnostic.
@@ -986,7 +1014,10 @@ export class CollectClause extends AstNodeBase implements Statement {
       );
     }
 
-    const clause = withCst(new CollectClause(target, instructions), node);
+    const clause = withCst(
+      new CollectClause(target, instructions, additionalTargets),
+      node
+    );
     clause.__diagnostics.push(...diagnostics);
     return clause;
   }

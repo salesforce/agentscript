@@ -371,3 +371,82 @@ widget third:
     expect(widgetFirst?.properties).toEqual({ label: 'first' });
   });
 });
+
+describe('extractGraph (Handoff)', () => {
+  it('extracts trigger/router to Handoff to Echo without an action invocation edge', () => {
+    const source = `
+config:
+  agent_name: "handoff-graph"
+actions:
+  Reviewer_Agent:
+    target: "a2a://reviewer_connection"
+    kind: "a2a:send_message"
+trigger t:
+  kind: "a2a"
+  target: "brokers://handoff-graph/a2a"
+  on_message: ->
+    transition to @handoff.review_step
+trigger routed:
+  kind: "a2a"
+  target: "brokers://handoff-graph/routed"
+  on_message: ->
+    transition to @router.choose
+router choose:
+  routes:
+    - target: @handoff.review_step
+      when: @request.payload == "review"
+  otherwise:
+    target: @handoff.review_step
+handoff review_step:
+  target: @actions.Reviewer_Agent
+  message: a2a.message({role: "ROLE_USER", parts: [a2a.textPart("Review")]})
+  on_exit: ->
+    transition to @echo.done
+echo done:
+  kind: "a2a:status_update_event"
+  state: "TASK_STATE_COMPLETED"
+  message: "ok"
+`;
+    const graph = extractGraph(parseDocument(source), AgentFabricSchemaInfo);
+    expect(
+      graph.nodes.find(node => node.id === 'handoff.review_step')
+    ).toMatchObject({
+      namespace: 'handoff',
+      name: 'review_step',
+      blockKind: 'HandoffBlock',
+    });
+    expect(
+      hasEdge(graph, {
+        from: 'trigger.t',
+        to: 'handoff.review_step',
+        via: 'trigger',
+      })
+    ).toBe(true);
+    expect(
+      hasEdge(graph, {
+        from: 'trigger.routed',
+        to: 'router.choose',
+        via: 'trigger',
+      })
+    ).toBe(true);
+    const routerEdges = outgoingEdgesOf(graph, 'router.choose');
+    expect(routerEdges).toHaveLength(2);
+    expect(
+      routerEdges.every(
+        edge =>
+          edge.to === 'handoff.review_step' && edge.via === 'transitionTarget'
+      )
+    ).toBe(true);
+    expect(
+      hasEdge(graph, {
+        from: 'handoff.review_step',
+        to: 'echo.done',
+        via: 'transitionContainer',
+      })
+    ).toBe(true);
+    expect(outgoingEdgesOf(graph, 'handoff.review_step')).toHaveLength(1);
+    expect(graph.edges.some(edge => edge.to === 'actions.Reviewer_Agent')).toBe(
+      false
+    );
+  });
+});

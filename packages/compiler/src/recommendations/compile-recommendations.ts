@@ -22,7 +22,7 @@ import { extractStringSequence } from '../modality/extract-sequence.js';
  * `recommended-prompts-validation.ts` (live editor feedback):
  *   - starter_prompts only allowed when welcome_screen is true
  *   - starter_prompts must have at least 3 entries
- *   - at most 20 entries; each string 1-50 characters
+ *   - at most 20 entries; each string 1-100 characters
  *
  * The agent-type restriction (AgentforceEmployeeAgent only) is enforced by
  * the lint pass in config-validation.ts. This function only extracts and

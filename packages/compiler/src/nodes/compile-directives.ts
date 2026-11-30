@@ -440,6 +440,14 @@ function compileCollectDirective(
   ctx: CompilerContext,
   dctx: DirectiveContext
 ): Action[] {
+  if (stmt.targets.length > 1) {
+    ctx.error(
+      "'ask for' with more than one variable is only supported in a workflow step.",
+      stmt.targets[1]?.__cst?.range ?? stmt.__cst?.range,
+      'collect-multiple-targets-not-supported'
+    );
+    return [];
+  }
   const varName = resolveCollectTarget(stmt, ctx);
   if (!varName) return [];
 

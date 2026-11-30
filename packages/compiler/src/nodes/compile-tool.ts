@@ -344,36 +344,19 @@ function compileWhenConnection(
   ctx: CompilerContext
 ): RenderRule | undefined {
   if (!stmt.subject) return undefined;
-  const surface = resolveAtReference(
-    stmt.subject,
-    'connection',
-    ctx,
-    'surface name'
-  );
-  if (!surface) return undefined;
+  const subject = decomposeAtMemberExpression(stmt.subject);
+  if (subject?.namespace !== 'connection') return undefined;
+  const surface = subject.property;
 
   const renderStmts = stmt.body.filter(
     (s): s is RenderStatement => s instanceof RenderStatement
   );
-  if (renderStmts.length === 0) {
-    ctx.error(
-      `'when @connection.${surface}' block requires a 'render:' clause`,
-      stmt.__cst?.range
-    );
-    return undefined;
-  }
-  if (renderStmts.length > 1) {
-    ctx.error(
-      `'when @connection.${surface}' block has multiple 'render:' clauses; only one is allowed per connection block`,
-      renderStmts[1].__cst?.range
-    );
-    return undefined;
-  }
+  if (renderStmts.length !== 1) return undefined;
 
   const renderStmt = renderStmts[0];
   const renderValue = renderStmt.value;
   if (!renderValue) return undefined;
-  const rendererName = resolveRendererRef(renderValue, ctx);
+  const rendererName = resolveRendererRef(renderValue);
   if (!rendererName) return undefined;
 
   const showAndReturnStmts = renderStmt.body.filter(
@@ -384,46 +367,33 @@ function compileWhenConnection(
   let endTurn = false;
   if (showAndReturnStmts.length > 0) {
     const v = showAndReturnStmts[showAndReturnStmts.length - 1].value;
-    if (v instanceof BooleanLiteral) {
-      endTurn = v.value;
-    } else if (v) {
-      ctx.error(
-        "'show_and_return:' must be a Boolean literal (True or False)",
-        v.__cst?.range
-      );
-    }
+    if (v instanceof BooleanLiteral) endTurn = v.value;
   }
 
-  const rule: RenderRule = {
+  return {
     surface_type: surface,
     response_format_name: rendererName,
     end_turn: endTurn,
+    input_bindings: compileRenderInputBindings(
+      renderStmt,
+      surface,
+      rendererName,
+      ctx
+    ),
   };
-  // compile the renderRule bindings
-  const inputBindings = compileRenderInputBindings(
-    renderStmt,
-    surface,
-    rendererName,
-    ctx
-  );
-  if (inputBindings) rule.input_bindings = inputBindings;
-  return rule;
 }
 
 /**
  * Resolve a `render:` value against the `@response_formats.<name>` or
  * `@connection.<surface>.response_formats.<name>` shapes, returning the bare
- * name. Emits a compiler error if the expression is neither.
+ * name. Returns `undefined` if the expression is neither (reported by lint).
  *
  * `<name>` is either a reserved built-in (currently `json`) or a
  * user-declared format on the enclosing connection. The dialect lint pass
  * performs ownership, shape, and reserved-name checks; the compiler only
  * extracts the name here.
  */
-function resolveRendererRef(
-  expr: Expression,
-  ctx: CompilerContext
-): string | undefined {
+function resolveRendererRef(expr: Expression): string | undefined {
   const decomposed = decomposeAtMemberExpression(expr);
   if (decomposed && decomposed.namespace === 'response_formats') {
     return decomposed.property;
@@ -437,10 +407,6 @@ function resolveRendererRef(
   ) {
     return chain.path[2];
   }
-  ctx.error(
-    "'render:' value must reference '@response_formats.<name>' or '@connection.<surface>.response_formats.<name>'",
-    expr.__cst?.range
-  );
   return undefined;
 }
 

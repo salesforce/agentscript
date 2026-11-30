@@ -115,6 +115,7 @@ export type ParsedRecommendedPrompts = InferFieldType<
 
 export { defaultRules } from './lint/passes/index.js';
 export { SCHEMA_COMPONENT_TYPES } from './lint/passes/connection-validation.js';
+export { parseSchemaComponent } from './lint/passes/response-format-shape.js';
 
 export { buildSerializedSchema } from './schema-serialize.js';
 export type {

@@ -199,17 +199,17 @@ export default grammar({
         $.render_statement
       ),
 
-    // `ask for` gathers a single variable from the user one field at a time.
-    // It is sugar inside reasoning.instructions: an indented body holds the
-    // `instructions:` (and future) fields. Modeled on run_statement: a verb
-    // followed by a target and an indented body, with no colon (`ask for` is an
-    // operator, not a key). The body is required and is a `mapping`, not a
+    // `ask for` gathers one or more variables from the user. It is sugar inside
+    // reasoning.instructions: an indented body holds the `instructions:` (and
+    // future) fields. Modeled on run_statement: a verb followed by one or more
+    // comma-separated targets and an indented body, with no colon (`ask for` is
+    // an operator, not a key). The body is required and is a `mapping`, not a
     // `procedure`. `ask for` is a single embedded-space keyword token, exactly
     // like `available when` below.
     collect_statement: $ =>
       seq(
         'ask for',
-        field('target', $.expression),
+        commaSep1(field('target', $.expression)),
         $._indent,
         field('body', $.mapping),
         $._dedent,

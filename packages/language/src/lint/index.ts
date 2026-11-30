@@ -76,6 +76,7 @@ export {
   findSuggestion,
   resolveColinearAction,
   lintDiagnostic,
+  blockHeaderRange,
   extractOutputRef,
   extractVariableRef,
   LINT_SOURCE,

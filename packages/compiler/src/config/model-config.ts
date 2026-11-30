@@ -65,22 +65,23 @@ function extractModelAndParams(
   return { modelRef, params };
 }
 
+type ParsedModelConfig = ParsedAgentforce['model_config'];
+
 /**
- * Extract model_config from the global parsed structure (agent-wide defaults).
- * Like topic-level config, model is optional: params-only global config applies
- * its parameters as agent-wide defaults.
+ * Turn an authored model_config block into a ModelConfiguration. Model is
+ * optional everywhere: a params-only block still applies its parameters.
  */
-export function extractGlobalModelConfiguration(
-  parsed: ParsedAgentforce,
+export function extractModelConfiguration(
+  block: ParsedModelConfig,
   ctx: CompilerContext
 ): ModelConfiguration | undefined {
-  if (!parsed.model_config) return undefined;
+  if (!block) return undefined;
 
   const result = extractModelAndParams(
-    parsed.model_config.model,
-    parsed.model_config.params,
+    block.model,
+    block.params,
     ctx,
-    parsed.model_config.model?.__cst?.range
+    block.model?.__cst?.range
   );
 
   if (!result) return undefined;
@@ -96,6 +97,16 @@ export function extractGlobalModelConfiguration(
   }
 
   return modelConfig;
+}
+
+/**
+ * Extract model_config from the global parsed structure (agent-wide defaults).
+ */
+export function extractGlobalModelConfiguration(
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): ModelConfiguration | undefined {
+  return extractModelConfiguration(parsed.model_config, ctx);
 }
 
 /**
@@ -141,34 +152,12 @@ export function extractBlockParams(
 
 /**
  * Extract model_config from a topic block (for both router and subagent nodes).
- * Topic config allows params-only (no model required).
  */
 export function extractTopicModelConfiguration(
   topicBlock: ParsedTopicLike,
   ctx: CompilerContext
 ): ModelConfiguration | undefined {
-  if (!topicBlock.model_config) return undefined;
-
-  const result = extractModelAndParams(
-    topicBlock.model_config.model,
-    topicBlock.model_config.params,
-    ctx,
-    topicBlock.model_config.model?.__cst?.range
-  );
-
-  if (!result) return undefined;
-
-  // Return undefined if neither model nor params were extracted
-  if (!result.modelRef && !result.params) {
-    return undefined;
-  }
-
-  const config: ModelConfiguration = { model_ref: result.modelRef };
-  if (result.params) {
-    config.configuration = result.params;
-  }
-
-  return config;
+  return extractModelConfiguration(topicBlock.model_config, ctx);
 }
 
 /**
