@@ -129,10 +129,13 @@ export function extractNumberValue(value: unknown): number | undefined {
     const v = (value as { value: unknown }).value;
     if (typeof v === 'number') return v;
   }
-  // Handle unary minus: `= -1` parses as UnaryExpression('-', NumberLiteral(1))
-  if (value instanceof UnaryExpression && value.operator === '-') {
+  // Signed numbers parse as a unary expression around a number literal.
+  if (
+    value instanceof UnaryExpression &&
+    (value.operator === '-' || value.operator === '+')
+  ) {
     const inner = extractNumberValue(value.operand);
-    if (inner !== undefined) return -inner;
+    if (inner !== undefined) return value.operator === '-' ? -inner : inner;
   }
   return undefined;
 }
