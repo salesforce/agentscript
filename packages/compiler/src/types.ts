@@ -80,6 +80,9 @@ export type ContextVariable = z.input<typeof schema.contextVariable>;
 // -- Context Configuration --
 export type ContextConfiguration = z.input<typeof schema.contextConfiguration>;
 export type MemoryConfiguration = z.input<typeof schema.memoryConfiguration>;
+export type MemoryPromptConfiguration = z.input<
+  typeof schema.memoryPromptConfiguration
+>;
 export type UserProfileConfiguration = z.input<
   typeof schema.userProfileConfiguration
 >;
@@ -248,6 +251,14 @@ export type SecurityConfiguration = z.input<
 
 // -- Runtime Configuration --
 export type RuntimeConfiguration = z.input<typeof schema.runtimeConfiguration>;
+
+// -- Processors Configuration --
+export type ProcessorsConfiguration = z.input<
+  typeof schema.processorsConfiguration
+>;
+export type ProcessorConfiguration = z.input<
+  typeof schema.processorConfiguration
+>;
 
 // -- Live Configuration (experimental) --
 export type LiveConfiguration = z.input<typeof schema.liveConfiguration>;

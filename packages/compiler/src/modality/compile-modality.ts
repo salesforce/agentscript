@@ -181,6 +181,19 @@ function compileVoiceConfiguration(
   if (languages !== undefined) {
     voiceV2Config.languages = languages;
     moveRootPronunciationsToDefaultLanguage(voiceV2Config, languages);
+    // State the default language explicitly: the script's own default (the voice
+    // block's, else the agent's when voice falls back to it). agent-dsl requires
+    // default_locale to be one of a nonempty languages list, so if that locale did
+    // not make it into the list (e.g. it was invalid and skipped), use the first entry.
+    if (languages.length > 0) {
+      const declaredDefault =
+        extractStringValue(voiceBlock.language?.default_locale) ??
+        extractStringValue(agentLanguageBlock?.default_locale);
+      voiceV2Config.default_locale = (languages.find(
+        l => l.language_code === declaredDefault
+      )?.language_code ??
+        languages[0].language_code) as VoiceV2Config['default_locale'];
+    }
   }
 
   // ensure V1 & V2 aren't being used simultaneously
@@ -364,8 +377,11 @@ function compileVoiceLanguages(
   agentLanguageBlock?: ParsedLanguage
 ): Array<Sourceable<VoiceLanguageConfig>> | undefined {
   if (!voiceBlock) return undefined;
+  // An omitted voice `language:` block means "same languages as Text", so derive the
+  // locales from the agent-level `language:` block, as for an explicit
+  // 'all_additional_locales: True'.
   if (!voiceBlock.language) {
-    return compileAgentLanguageFallback(voiceBlock, ctx, agentLanguageBlock);
+    return compileAgentAllLocales(voiceBlock, ctx, agentLanguageBlock);
   }
 
   // Explicit 'all_additional_locales: True' opts into "same languages as Text" —
@@ -480,57 +496,18 @@ function applyLanguageSettings(
 }
 
 /**
- * Derive the voice languages from the agent-level `language:` block when the voice
- * `language:` block is omitted entirely, so root voice settings (e.g. persona) attach
- * to the agent's default locale.
+ * Derive the voice languages from the agent-level `language:` block, for both an
+ * omitted voice `language:` block and an explicit `all_additional_locales: True`.
+ * Expands eagerly to the agent's full locale set: `default_locale` plus every valid
+ * `additional_locales` entry.
  *
- * Only `default_locale` is emitted, never `additional_locales` — like the Text
- * modality's own compiled `language` block, `all_additional_locales` can't be expanded
- * into a concrete locale list at compile time; that's resolved later by the planner/GSM.
+ * An explicit voice `default_locale` (only possible with `all_additional_locales: True`)
+ * is kept and placed at index 0, ahead of the agent's locales, since the default
+ * language is always the first entry.
  *
  * Without an agent language block there's nothing to derive, so orphaned
  * `language_settings` go unvalidated here — the `voice-language-settings-not-declared`
  * lint pass owns that case.
- */
-function compileAgentLanguageFallback(
-  voiceBlock: ParsedVoiceModality,
-  ctx: CompilerContext,
-  agentLanguageBlock: ParsedLanguage | undefined
-): Array<Sourceable<VoiceLanguageConfig>> | undefined {
-  if (!agentLanguageBlock) return undefined;
-
-  const configs: Array<Sourceable<VoiceLanguageConfig>> = [];
-
-  const defaultLocale = extractStringValue(agentLanguageBlock.default_locale);
-
-  const add = (locale: string | undefined) => {
-    if (
-      locale &&
-      supportedLocale.safeParse(locale).success &&
-      !configs.some(c => c.language_code === locale)
-    ) {
-      configs.push(createVoiceLanguageConfig(locale));
-    }
-  };
-  add(defaultLocale);
-  configs.forEach(c => delete (c as { _isDefault?: boolean })._isDefault);
-
-  // language_settings overrides apply to the derived locales, as with a voice language block.
-  if (!applyLanguageSettings(voiceBlock, configs, ctx)) return undefined;
-
-  if (configs.length === 0) return undefined;
-
-  return configs;
-}
-
-/**
- * Derive the voice languages from the agent-level `language:` block when the voice
- * `language:` block explicitly sets `all_additional_locales: True`. Unlike the
- * omitted-language-block fallback above, this expands eagerly to the agent's full
- * locale set: `default_locale` plus every valid `additional_locales` entry.
- *
- * An explicit voice `default_locale` is kept and placed at index 0, ahead of the
- * agent's locales, since the default language is always the first entry.
  */
 function compileAgentAllLocales(
   voiceBlock: ParsedVoiceModality,

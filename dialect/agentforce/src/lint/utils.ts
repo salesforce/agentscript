@@ -41,6 +41,31 @@ export function extractStringValue(value: unknown): string | undefined {
 }
 
 /**
+ * Extract a boolean from a BooleanValue/BooleanLiteral node or raw boolean.
+ */
+export function extractBooleanValue(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (value == null || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  if (
+    (record.__kind === 'BooleanValue' || record.__kind === 'BooleanLiteral') &&
+    typeof record.value === 'boolean'
+  ) {
+    return record.value;
+  }
+  return undefined;
+}
+
+/**
+ * Return the raw items of a parsed sequence node, or [] if not a sequence.
+ */
+export function extractSequenceItems(value: unknown): unknown[] {
+  if (value == null || typeof value !== 'object') return [];
+  const items = (value as { items?: unknown[] }).items;
+  return Array.isArray(items) ? items : [];
+}
+
+/**
  * Extract string values from a parsed expression sequence.
  */
 export function extractStringSequence(value: unknown): string[] {

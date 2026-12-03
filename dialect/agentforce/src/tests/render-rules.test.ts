@@ -195,7 +195,7 @@ subagent main:
     const errors = diagnostics.filter(d => d.code === 'render-rule-empty-when');
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
-    expect(errors[0].message).toContain("requires a 'render:' clause");
+    expect(errors[0].message).toContain("requires a 'render:' statement");
   });
 
   it('reports response-format-reserved-name when a connection declares a reserved built-in format name', () => {
@@ -217,5 +217,72 @@ connection messaging:
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
     expect(errors[0].message).toContain('json');
+  });
+});
+
+describe('render rules on a GoalBasedAgent orchestrator', () => {
+  const errorCodes = (reasoningActions: string) =>
+    runLint(`
+config:
+    developer_name: "TestGba"
+    agent_type: "GoalBasedAgent"
+
+connection messaging:
+    response_formats:
+        choices:
+            description: "Choices"
+            inputs:
+                items: string
+
+orchestrator agent:
+    actions:
+        lookup:
+            description: "Look up"
+            target: "flow://Lookup"
+    reasoning:
+        instructions: ->
+            | Help the user.
+        actions:
+${reasoningActions}`)
+      .filter(d => d.severity === DiagnosticSeverity.Error)
+      .map(d => d.code);
+
+  it('reports no errors on a valid render rule', () => {
+    expect(
+      errorCodes(`            lookup: @actions.lookup
+                when @connection.messaging
+                    render: @response_formats.choices
+                        show_and_return: True
+`)
+    ).toEqual([]);
+  });
+
+  it('reports when-non-action-binding on an orchestrator @utils.escalate binding', () => {
+    expect(
+      errorCodes(`            escalate_now: @utils.escalate
+                when @connection.messaging
+                    render: @response_formats.choices
+`)
+    ).toEqual(['when-non-action-binding']);
+  });
+
+  it('reports render-rule-invalid-format-ref on an orchestrator @actions.X binding', () => {
+    expect(
+      errorCodes(`            lookup: @actions.lookup
+                when @connection.messaging
+                    render: @variables.nope
+`)
+    ).toContain('render-rule-invalid-format-ref');
+  });
+
+  it('reports render-rule-show-and-return-not-bool on an orchestrator reasoning action with no binding', () => {
+    expect(
+      errorCodes(`            lookup:
+                description: "Look up"
+                when @connection.messaging
+                    render: @response_formats.choices
+                        show_and_return: "yes"
+`)
+    ).toContain('render-rule-show-and-return-not-bool');
   });
 });

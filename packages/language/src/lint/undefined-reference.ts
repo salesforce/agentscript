@@ -384,6 +384,14 @@ function resolveColinearCandidates(
       return [];
     }
 
+    // A block that declares its own `outputs:` (a connected agent's
+    // after_response, for example) resolves @outputs against that map.
+    // Inner colinear frames and run targets are handled above, so this
+    // does not override an action reference closer to the expression.
+    if (namespace === 'outputs' && isNamedMap(node.outputs)) {
+      return [...node.outputs.keys()];
+    }
+
     // Only consider ancestors at a scope level that hosts this namespace.
     if (!node.__scope || !scopesRequired.has(node.__scope)) continue;
 

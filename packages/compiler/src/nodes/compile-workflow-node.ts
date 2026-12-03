@@ -76,7 +76,6 @@ import {
 } from '../expressions/compile-template.js';
 import { normalizeDeveloperName } from '../utils.js';
 import { compileActionDefinitions } from './compile-actions.js';
-import { resolveCollectTarget } from './compile-collect.js';
 import { conditionSnapshotAction, joinConditions } from './condition-slots.js';
 import {
   extractTopicModelConfiguration,
@@ -517,21 +516,49 @@ function compileSay(
   };
 }
 
+/**
+ * Resolve every variable an `ask for` targets, in source order. A variable
+ * listed twice is reported and kept once.
+ */
+function resolveAskForTargets(
+  stmt: CollectClause,
+  ctx: CompilerContext
+): string[] {
+  const names: string[] = [];
+  for (const target of stmt.targets) {
+    const name = resolveAtReference(target, 'variables', ctx, 'collect target');
+    if (!name) continue;
+    if (names.includes(name)) {
+      ctx.error(
+        `'${name}' appears more than once in this 'ask for'.`,
+        target.__cst?.range ?? stmt.__cst?.range,
+        'workflow-ask-for-duplicate-target'
+      );
+      continue;
+    }
+    names.push(name);
+  }
+  return names;
+}
+
 function compileAskFor(
   stmt: CollectClause,
   state: WorkflowCompileState
 ): UnnamedDirective | undefined {
   const { ctx } = state;
-  const varName = resolveCollectTarget(stmt, ctx);
-  if (!varName) return undefined;
-  if (ctx.getVariableNamespace(varName) !== 'state') {
+  const varNames = resolveAskForTargets(stmt, ctx);
+  if (varNames.length !== stmt.targets.length) return undefined;
+  let allMutable = true;
+  varNames.forEach((varName, i) => {
+    if (ctx.getVariableNamespace(varName) === 'state') return;
     ctx.error(
       `'ask for' in a workflow must target a mutable variable; '${varName}' is not one.`,
-      stmt.target?.__cst?.range ?? stmt.__cst?.range,
+      stmt.targets[i]?.__cst?.range ?? stmt.__cst?.range,
       'workflow-ask-for-immutable-target'
     );
-    return undefined;
-  }
+    allMutable = false;
+  });
+  if (!allMutable) return undefined;
   const instructions = compileTemplateValue(stmt.instructions, ctx);
   if (instructions.trim() === '') {
     ctx.error(
@@ -543,7 +570,7 @@ function compileAskFor(
   }
   return {
     type: 'ask_for',
-    llm_inputs: [varName],
+    llm_inputs: varNames,
     instructions: withSystemInstructions(
       instructions,
       state.systemInstructions

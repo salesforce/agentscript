@@ -17,7 +17,6 @@
  *
  * Diagnostic codes:
  *   missing-action-reference (Error)
- *   when-non-action-binding (Error)
  */
 
 import type { AstNodeLike, AstRoot, NamedMap } from '@agentscript/language';
@@ -82,41 +81,13 @@ export const setVariablesEntriesKey = storeKey<SetVariablesEntry[]>(
   'set-variables-entries'
 );
 
-/**
- * Flags `when` blocks used on a reasoning action not bound to `@actions.<name>`.
- *
- * `when` attaches to a specific action invocation, so it's only valid on an
- * `@actions.<name>` binding — not `@utils.X`, `@connected_subagent.X`, etc.
- * `render:` / `show_and_return:` only nest inside `when`, so flagging the `when`
- * covers them too.
- */
-function reportWhenOnNonActionBinding(
-  statements: Array<Record<string, unknown>> | undefined
-): void {
-  if (!statements) return;
-  for (const stmt of statements) {
-    if ((stmt as { __kind?: string }).__kind !== 'WhenStatement') continue;
-    // Squiggle the header line only (`when` keyword → end of subject), not the
-    // whole multi-line block, so it marks the `when` clause and not its body.
-    const stmtRange = (stmt.__cst as CstMeta | undefined)?.range;
-    const subjectRange = (stmt as { subject?: { __cst?: CstMeta } }).subject
-      ?.__cst?.range;
-    const range =
-      stmtRange && subjectRange
-        ? { start: stmtRange.start, end: subjectRange.end }
-        : stmtRange;
-    if (!range) continue;
-    attachDiagnostic(
-      stmt,
-      lintDiagnostic(
-        range,
-        "'when' blocks are only supported on reasoning actions bound to '@actions.<name>'",
-        DiagnosticSeverity.Error,
-        'when-non-action-binding'
-      )
-    );
-  }
+export interface TransitionEntry {
+  /** Statements on the `@utils.transition` reasoning action. */
+  statements: Array<Record<string, unknown>> | undefined;
 }
+
+export const transitionEntriesKey =
+  storeKey<TransitionEntry[]>('transition-entries');
 
 class ReasoningActionsAnalyzer implements LintPass {
   readonly id = reasoningActionsKey;
@@ -133,6 +104,7 @@ class ReasoningActionsAnalyzer implements LintPass {
 
     const raw: RawReasoningAction[] = [];
     const setVarEntries: SetVariablesEntry[] = [];
+    const transitionEntries: TransitionEntry[] = [];
     const rootObj = root as AstNodeLike;
 
     // Support both 'subagent' (base dialect) and 'topic' (agentforce dialect)
@@ -203,8 +175,6 @@ class ReasoningActionsAnalyzer implements LintPass {
             continue;
           }
 
-          reportWhenOnNonActionBinding(statements);
-
           // Try @connected_subagent.X
           const decomposed = decomposeAtMemberExpression(ra.value);
           if (decomposed && decomposed.namespace === 'connected_subagent') {
@@ -222,6 +192,12 @@ class ReasoningActionsAnalyzer implements LintPass {
             decomposed.property === 'setVariables'
           ) {
             setVarEntries.push({ topicName, ra, statements, actionRefRange });
+          } else if (
+            decomposed &&
+            decomposed.namespace === 'utils' &&
+            decomposed.property === 'transition'
+          ) {
+            transitionEntries.push({ statements });
           }
         }
       }
@@ -255,6 +231,7 @@ class ReasoningActionsAnalyzer implements LintPass {
 
     store.set(reasoningActionsKey, entries);
     store.set(setVariablesEntriesKey, setVarEntries);
+    store.set(transitionEntriesKey, transitionEntries);
   }
 }
 
@@ -263,11 +240,13 @@ export function reasoningActionsAnalyzer(): LintPass {
 }
 
 /**
- * Build an ActionSignature from a connected agent's input declarations.
- * Definition-time defaults (e.g. `order_id: string = @variables.Order_Id`)
- * are treated as bound defaults — inputs with defaults are optional at invocation.
+ * Build an ActionSignature from a connected agent's input and output
+ * declarations. Definition-time defaults (e.g. `order_id: string =
+ * @variables.Order_Id`) are treated as bound defaults — inputs with defaults
+ * are optional at invocation.
  *
- * TODO: When connected agents support outputs, include them here.
+ * `outputs` is copied from the `outputs:` line, keeping each entry's type.
+ * The map stays empty only when the block declares no outputs.
  */
 function connectedAgentSignature(info: ConnectedAgentInfo): ActionSignature {
   const inputs = new Map<string, ParamInfo>();
@@ -279,5 +258,6 @@ function connectedAgentSignature(info: ConnectedAgentInfo): ActionSignature {
       isRequired: true,
     });
   }
-  return { inputs, outputs: new Map() };
+  const outputs = new Map(info.outputs);
+  return { inputs, outputs };
 }

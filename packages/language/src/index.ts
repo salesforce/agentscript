@@ -415,6 +415,7 @@ export {
   formatSuggestionHint,
   resolveColinearAction,
   lintDiagnostic,
+  blockHeaderRange,
   extractOutputRef,
   extractVariableRef,
   LINT_SOURCE,

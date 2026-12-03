@@ -21,6 +21,7 @@ import { checkEchoRules } from './rules/echo-rules.js';
 import { checkExecuteRules } from './rules/execute-rules.js';
 import { checkArtifactAfterTerminalRules } from './rules/artifact-after-terminal-rules.js';
 import { checkFirstArtifactAppendRules } from './rules/first-artifact-append-rules.js';
+import { checkHandoffRules } from './rules/handoff-rules.js';
 import { checkOnExitRules } from './rules/on-exit-rules.js';
 import { checkOutputStructureRules } from './rules/output-structure-rules.js';
 import { checkReasoningInstructionsRules } from './rules/reasoning-instructions-rules.js';
@@ -52,6 +53,7 @@ class AgentFabricSemanticPass implements LintPass {
     checkAgenticLlmRules(root);
     checkAnthropicLlmRules(root);
     checkExecuteRules(root);
+    checkHandoffRules(root);
     checkActionBindingRules(root);
     checkCycleRules(root);
     checkTerminalStatusRules(root);

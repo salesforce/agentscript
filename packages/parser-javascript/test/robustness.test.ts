@@ -305,6 +305,23 @@ describe('robustness: real-world error patterns', () => {
     expect(findMappingElement(root, 'Answer')).toBeDefined();
   });
 
+  it('flags a trailing comma after the last ask for target', () => {
+    const source = `subagent general:
+  reasoning:
+    instructions: ->
+      ask for @variables.a,
+        instructions: "Choose a variable"
+      | Continue after collection.`;
+
+    const root = assertParses(source, 'ask for trailing comma');
+    const collect = findNodes(root, 'collect_statement')[0];
+
+    expect(collect).toBeDefined();
+    expect(collect!.childrenForFieldName('target')).toHaveLength(2);
+    expect(collect!.childForFieldName('body')).toBeDefined();
+    expect(findNodes(collect!, 'ERROR')).toHaveLength(1);
+  });
+
   it('does not crash on a pipe line whose content starts with {! after a whitespace gap', () => {
     // A stray `{!` desyncs the lexer into template mode; a later `|` line
     // whose same-line content begins with `{!` after a whitespace gap used to

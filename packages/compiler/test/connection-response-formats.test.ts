@@ -1156,3 +1156,97 @@ start_agent main:
     });
   });
 });
+
+describe('A2UI', () => {
+  const base = (
+    extra: string,
+    formatExtra = '',
+    target = '            target: "apex://CardHandler"\n'
+  ) => `
+config:
+    agent_name: "A2UIAgent"
+    default_agent_user: "user@example.com"
+
+start_agent topic_main:
+    description: "Main"
+    reasoning:
+        instructions: ->
+            | Help
+
+connection messaging:
+    ${extra}
+    response_formats:
+        card:
+            description: "A card"
+${target}            inputs:
+                title: string
+                    description: "Title"
+${formatExtra}
+`;
+
+  const a2uiBlock = `            a2ui:
+                catalog_id: "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json"
+                components: [
+                    { "id": "root", "component": "Card", "child": "title" },
+                    { "id": "title", "component": "Text", "text": { "path": "/title" } }
+                ]`;
+
+  it('emits a2ui layout with components as a JSON string', () => {
+    const result = compileSource(
+      base('adaptive_response_allowed: True', a2uiBlock, '')
+    );
+    const format = getResponseFormat(result, 'card');
+    expect(format.a2ui?.catalog_id).toBe(
+      'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json'
+    );
+    expect(JSON.parse(format.a2ui?.components ?? '')).toEqual([
+      { id: 'root', component: 'Card', child: 'title' },
+      { id: 'title', component: 'Text', text: { path: '/title' } },
+    ]);
+  });
+
+  it('emits no a2ui for a target-only format, and keeps its invocation target', () => {
+    const result = compileSource(base('adaptive_response_allowed: True'));
+    const format = getResponseFormat(result, 'card');
+    expect(format.a2ui).toBeUndefined();
+    expect(format.invocation_target_type).toBe('apex');
+    expect(format.invocation_target_name).toBe('CardHandler');
+  });
+
+  it('emits no target for an a2ui-only format', () => {
+    const result = compileSource(
+      base('adaptive_response_allowed: True', a2uiBlock, '')
+    );
+    const format = getResponseFormat(result, 'card');
+    expect(format.invocation_target_type).toBeUndefined();
+    expect(format.invocation_target_name).toBeUndefined();
+  });
+
+  it('omits a2ui when catalog_id is missing (dialect reports it)', () => {
+    const noCatalog = a2uiBlock.replace(/^.*catalog_id:.*\n/m, '');
+    const result = compileSource(
+      base('adaptive_response_allowed: True', noCatalog, '')
+    );
+    expect(getResponseFormat(result, 'card').a2ui).toBeUndefined();
+  });
+
+  it('omits a2ui when not declared', () => {
+    const result = compileSource(base('adaptive_response_allowed: True'));
+    expect(getResponseFormat(result, 'card').a2ui).toBeUndefined();
+  });
+
+  it('emits capabilities only when set', () => {
+    const on = compileSource(base('capabilities:\n        a2ui_enabled: True'));
+    expect(findSurface(on, 'messaging')?.capabilities).toEqual({
+      a2ui_enabled: true,
+    });
+    const off = compileSource(
+      base('capabilities:\n        a2ui_enabled: False')
+    );
+    expect(findSurface(off, 'messaging')?.capabilities).toEqual({
+      a2ui_enabled: false,
+    });
+    const unset = compileSource(base('adaptive_response_allowed: True'));
+    expect(findSurface(unset, 'messaging')?.capabilities).toBeUndefined();
+  });
+});

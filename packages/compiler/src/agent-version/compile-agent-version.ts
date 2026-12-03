@@ -77,6 +77,7 @@ import { collectDynamicConnectionSystemInstructions } from '../nodes/compile-sys
 import type { FileUploadConfiguration } from '../config/compile-file-upload.js';
 import type { BillingConfiguration } from '../config/compile-billing.js';
 import { compileLive } from '../config/compile-live.js';
+import { compileProcessors } from '../config/compile-processors.js';
 import { extractCompanyAndRole } from '../config/agent-configuration.js';
 import { extractGlobalModelConfiguration } from '../config/model-config.js';
 
@@ -470,6 +471,13 @@ export function compileAgentVersion(
   // places `billing` on agent_version, not global_configuration).
   if (billing) {
     version.billing = billing;
+  }
+
+  // Processor model settings are version-level, next to the root
+  // model_config. Emitted only when authored.
+  const processors = compileProcessors(parsed.processors, ctx);
+  if (processors) {
+    version.processors = processors;
   }
 
   // Attach live configuration (experimental). Live is agent-version-level

@@ -99,6 +99,7 @@ describe('buildSerializedSchema', () => {
 
     expect(schema.rootBlocks.knowledge).toBeDefined();
     expect(schema.rootBlocks.connection).toBeDefined();
+    expect(schema.rootBlocks.processors).toBeDefined();
 
     // Should NOT have knowledge_actions or connections (old names)
     expect(schema.rootBlocks.knowledge_actions).toBeUndefined();

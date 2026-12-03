@@ -302,14 +302,17 @@ start_agent main:
 
       expect(diagnostics).toHaveLength(0);
       expect(voice.languages).toBeDefined();
-      // Fallback emits only the default_locale.
-      expect(voice.languages!.map(l => l.language_code)).toEqual(['es']);
+      // Fallback emits the default_locale, then the explicit additional_locales.
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'es',
+        'en_GB',
+      ]);
       // Root persona applies to all locales
       expect(voice.outbound!.voice_id).toBe('Christina');
       expect(voice.languages![0].outbound).toBeUndefined();
     });
 
-    it('emits only the default locale regardless of all_additional_locales', () => {
+    it('emits the default locale then additional_locales when the voice language block is absent', () => {
       const source = `
 config:
   agent_name: "AllLocalesAgent"
@@ -333,7 +336,10 @@ start_agent main:
         output.agent_version.modality_parameters!.voice!.voice2_config!;
 
       expect(diagnostics).toHaveLength(0);
-      expect(voice.languages!.map(l => l.language_code)).toEqual(['en_US']);
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'en_US',
+        'es',
+      ]);
     });
 
     it('applies language_settings to the derived default voice language', () => {
@@ -374,7 +380,7 @@ start_agent main:
       expect(voice.outbound!.voice_id).toBe('Christina');
     });
 
-    it('rejects language_settings for a locale that is not the derived default', () => {
+    it('rejects language_settings for a locale that is not a derived locale', () => {
       const source = `
 config:
   agent_name: "LanguageSettingsValidation"
@@ -383,17 +389,16 @@ language:
   default_locale: "en_US"
   additional_locales:
     - "es"
-  all_additional_locales: True
 
 modality voice:
   outbound:
     persona_id: "Christina"
 
   language_settings:
-    es:
+    fr:
       outbound:
         model:
-          id: "spanish-tts"
+          id: "french-tts"
 
 start_agent main:
   description: "test"
@@ -402,12 +407,12 @@ start_agent main:
       const { diagnostics } = compile(parseSource(source));
 
       const hasLanguageSettingsError = diagnostics.some(d =>
-        d.message.includes("Invalid voice language_settings tag 'es'")
+        d.message.includes("Invalid voice language_settings tag 'fr'")
       );
       expect(hasLanguageSettingsError).toBe(true);
     });
 
-    it('derives only the default locale when deriving from agent language block, even with additional_locales present', () => {
+    it('skips invalid additional_locales when deriving from the agent language block', () => {
       const source = `
 config:
   agent_name: "InvalidLocaleAgent"
@@ -432,7 +437,10 @@ start_agent main:
         output.agent_version.modality_parameters!.voice!.voice2_config!;
 
       // The invalid additional_locale is still reported by the top-level language block.
-      expect(voice.languages!.map(l => l.language_code)).toEqual(['en_US']);
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'en_US',
+        'es',
+      ]);
       expect(diagnostics.length).toBeGreaterThan(0);
     });
 
@@ -515,6 +523,155 @@ start_agent main:
       expect(voice.outbound_speed).toBe(1.5);
     });
 
+    it('includes additional_locales when the voice language block is absent and all_additional_locales is False', () => {
+      const source = `
+config:
+  agent_name: "AllAdditionalLocalesFalseNoVoiceBlock"
+
+language:
+  default_locale: "en_US"
+  all_additional_locales: False
+  additional_locales:
+    - "es"
+    - "fr"
+
+modality voice:
+  outbound:
+    persona_id: "Christina"
+
+start_agent main:
+  description: "test"
+`.trimStart();
+
+      const { output, diagnostics } = compile(parseSource(source));
+      const voice =
+        output.agent_version.modality_parameters!.voice!.voice2_config!;
+
+      expect(diagnostics).toHaveLength(0);
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'en_US',
+        'es',
+        'fr',
+      ]);
+    });
+
+    it('emits voice.language.default_locale, not the agent default, when the voice block sets only a default', () => {
+      const source = `
+config:
+  agent_name: "VoiceDefaultOnlyAgent"
+
+language:
+  default_locale: "en_AU"
+  additional_locales:
+    - "es"
+    - "en_US"
+    - "es_MX"
+    - "ja"
+    - "fr"
+  all_additional_locales: False
+
+modality voice:
+  language:
+    default_locale: "ja"
+  outbound:
+    persona_id: "M7ya1YbaeFaPXljg9BpK"
+
+start_agent main:
+  description: "test"
+`.trimStart();
+
+      const { output, diagnostics } = compile(parseSource(source));
+      const voice =
+        output.agent_version.modality_parameters!.voice!.voice2_config!;
+
+      expect(diagnostics).toHaveLength(0);
+      expect(voice.languages!.map(l => l.language_code)).toEqual(['ja']);
+      expect(voice.default_locale).toBe('ja');
+    });
+
+    it('emits voice2_config.default_locale as the first language', () => {
+      const source = `
+config:
+  agent_name: "DefaultLocaleAgent"
+
+language:
+  default_locale: "en_AU"
+  additional_locales:
+    - "es"
+    - "fr"
+
+modality voice:
+  language:
+    default_locale: "es"
+    additional_locales:
+      - "fr"
+  outbound:
+    persona_id: "Christina"
+
+start_agent main:
+  description: "test"
+`.trimStart();
+
+      const { output, diagnostics } = compile(parseSource(source));
+      const voice =
+        output.agent_version.modality_parameters!.voice!.voice2_config!;
+
+      expect(diagnostics).toHaveLength(0);
+      expect(voice.languages!.map(l => l.language_code)).toEqual(['es', 'fr']);
+      expect(voice.default_locale).toBe('es');
+    });
+
+    it('emits voice2_config.default_locale from the agent default when the voice language block is absent', () => {
+      const source = `
+config:
+  agent_name: "FallbackDefaultLocaleAgent"
+
+language:
+  default_locale: "en_AU"
+  additional_locales:
+    - "es"
+
+modality voice:
+  outbound:
+    persona_id: "Christina"
+
+start_agent main:
+  description: "test"
+`.trimStart();
+
+      const { output, diagnostics } = compile(parseSource(source));
+      const voice =
+        output.agent_version.modality_parameters!.voice!.voice2_config!;
+
+      expect(diagnostics).toHaveLength(0);
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'en_AU',
+        'es',
+      ]);
+      expect(voice.default_locale).toBe('en_AU');
+    });
+
+    it('omits voice2_config.default_locale when there are no voice languages', () => {
+      const source = `
+config:
+  agent_name: "NoLanguagesAgent"
+
+modality voice:
+  outbound:
+    persona_id: "Christina"
+
+start_agent main:
+  description: "test"
+`.trimStart();
+
+      const { output } = compile(parseSource(source));
+      const voice =
+        output.agent_version.modality_parameters!.voice!.voice2_config!;
+
+      expect(voice.languages).toBeUndefined();
+      expect(voice.default_locale).toBeUndefined();
+    });
+
     it('reproduces the user AEACS1 script: voice.languages derived from agent language', () => {
       const source = `
 config:
@@ -547,7 +704,10 @@ start_agent main:
 
       expect(diagnostics).toHaveLength(0);
       expect(voice.languages).toBeDefined();
-      expect(voice.languages!.map(l => l.language_code)).toEqual(['en_US']);
+      expect(voice.languages!.map(l => l.language_code)).toEqual([
+        'en_US',
+        'es',
+      ]);
       // Persona applies at root level
       expect(voice.outbound!.voice_id).toBe('a1cab32407b7');
       // No per-locale overrides

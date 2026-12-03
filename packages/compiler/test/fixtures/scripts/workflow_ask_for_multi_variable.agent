@@ -1,0 +1,34 @@
+system:
+    instructions: "You are a helpful returns assistant."
+    messages:
+        welcome: "Hello! How can I help with your order?"
+        error: "Sorry, something went wrong."
+
+config:
+    developer_name: "returns_agent"
+    default_agent_user: "returns_agent@example.com"
+    agent_description: "Collects the details of a return."
+
+variables:
+    order_id: mutable string = ""
+        description: "The order to return"
+    return_reason: mutable string = ""
+        description: "Why the order is being returned"
+
+start_agent router:
+    description: "Route the user to the right place"
+    reasoning:
+        instructions: ->
+            | Use {!@actions.go_return} when the user wants to return an order.
+        actions:
+            go_return: @utils.transition to @workflow.return_workflow
+                description: "Start a return."
+
+workflow return_workflow:
+    label: "Return Workflow"
+    description: "Collects the order and reason for a return."
+    step collect_return: ->
+        ask for @variables.order_id, @variables.return_reason
+            instructions: "Ask for the order id and the reason for the return together."
+    step confirm: ->
+        say "Thanks, we have started the return for order {!@variables.order_id}."

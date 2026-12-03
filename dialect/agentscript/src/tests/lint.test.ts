@@ -3529,6 +3529,246 @@ connected_subagent Order_Agent:
     expect(ioErrors).toHaveLength(0);
   });
 
+  it('resolves @outputs from the connected agent outputs line', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+    actions:
+      call_agent: @connected_subagent.Support_Agent
+        description: "Call support"
+        set @variables.case_status = @outputs.caseStatus
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+  after_response:
+    set @variables.case_status = @outputs.caseStatus
+`);
+
+    const outputErrors = diagnostics.filter(
+      d =>
+        d.code === 'action-unknown-output' ||
+        d.code === 'undefined-reference' ||
+        d.message.includes('caseStatus')
+    );
+    expect(outputErrors).toHaveLength(0);
+  });
+
+  it('reports an unknown connected-agent output', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+    actions:
+      call_agent: @connected_subagent.Support_Agent
+        description: "Call support"
+        set @variables.case_status = @outputs.missing
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+`);
+
+    const errors = diagnostics.filter(d => d.code === 'action-unknown-output');
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain("'missing'");
+  });
+
+  it('reports an unknown output referenced from after_response', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+  after_response:
+    set @variables.case_status = @outputs.missing
+`);
+
+    const errors = diagnostics.filter(
+      d =>
+        d.code === 'undefined-reference' || d.code === 'action-unknown-output'
+    );
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some(d => d.message.includes('missing'))).toBe(true);
+  });
+
+  it('reports an output type that is not a type name', () => {
+    for (const typeExpr of ['"string"', '5']) {
+      const diagnostics = runLint(`
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: ${typeExpr}
+`);
+      const errors = diagnostics.filter(
+        d => d.code === 'connected-agent-output-missing-type'
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+      expect(errors[0].message).toContain(
+        "Output 'caseStatus' is missing a type"
+      );
+    }
+  });
+
+  it('reports an unsupported output type', () => {
+    for (const typeExpr of ['integer', 'long', 'time']) {
+      const diagnostics = runLint(`
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+  outputs:
+    caseCount: ${typeExpr}
+`);
+      const errors = diagnostics.filter(
+        d => d.code === 'connected-agent-output-unsupported-type'
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+      expect(errors[0].message).toContain(`type: '${typeExpr}'`);
+      expect(errors[0].message).toContain("output 'caseCount'");
+    }
+  });
+
+  it('reports a type mismatch when a set target does not match outputs', () => {
+    const diagnostics = runLint(`
+variables:
+  case_count: mutable number
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+    actions:
+      call_agent: @connected_subagent.Support_Agent
+        description: "Call support"
+        set @variables.case_count = @outputs.caseStatus
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+`);
+
+    const warnings = diagnostics.filter(d => d.code === 'type-mismatch');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain("output 'caseStatus'");
+    expect(warnings[0].message).toContain("'string'");
+    expect(warnings[0].message).toContain("'number'");
+  });
+
+  it('reports a type mismatch for an after_response set target', () => {
+    const diagnostics = runLint(`
+variables:
+  case_count: mutable number
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+  after_response:
+    set @variables.case_count = @outputs.caseStatus
+`);
+
+    const warnings = diagnostics.filter(d => d.code === 'type-mismatch');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain("output 'caseStatus'");
+    expect(warnings[0].message).toContain("'string'");
+    expect(warnings[0].message).toContain("'number'");
+  });
+
+  it('reports a type mismatch for an after_response set inside if', () => {
+    const diagnostics = runLint(`
+variables:
+  case_count: mutable number
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+  after_response:
+    if @variables.case_count == 0:
+      set @variables.case_count = @outputs.caseStatus
+`);
+
+    const warnings = diagnostics.filter(d => d.code === 'type-mismatch');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain("output 'caseStatus'");
+    expect(warnings[0].message).toContain("'string'");
+    expect(warnings[0].message).toContain("'number'");
+  });
+
+  it('accepts a datetime output assigned to a timestamp variable', () => {
+    const diagnostics = runLint(`
+variables:
+  opened_at: mutable timestamp
+  opened_ats: mutable list[timestamp]
+
+start_agent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Route
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  description: "Handles support"
+  outputs:
+    openedAt: datetime
+    openedAts: list[datetime]
+  after_response:
+    set @variables.opened_at = @outputs.openedAt
+    set @variables.opened_ats = @outputs.openedAts
+`);
+
+    const warnings = diagnostics.filter(d => d.code === 'type-mismatch');
+    expect(warnings).toHaveLength(0);
+  });
+
   it('connected agent with no inputs passes validation', () => {
     const diagnostics = runLint(`
 start_agent main:
@@ -6912,7 +7152,7 @@ start_agent main:
     const errors = diagnostics.filter(d => d.code === 'render-rule-empty-when');
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
-    expect(errors[0].message).toContain("requires a 'render:' clause");
+    expect(errors[0].message).toContain("requires a 'render:' statement");
   });
 
   it('reports render-rule-multiple-render when a when block has more than one render:', () => {
@@ -7142,7 +7382,7 @@ start_agent main:
     );
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
-    expect(errors[0].message).toContain("'@connection.<surface>'");
+    expect(errors[0].message).toContain("'@connection.<connection>'");
   });
 
   it('reports when-non-connection-ref when when block references a bare identifier', () => {
@@ -7590,6 +7830,23 @@ ${RENDER_BODY}`);
     expect(errors[0].range.start.line).toBe(errors[0].range.end.line);
   });
 
+  it('reports only when-non-action-binding, no render-rule-* codes, on an @utils.transition binding', () => {
+    const diagnostics = runLint(`
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      go: @utils.transition to @subagent.main
+        when @connection.messaging
+          render: @variables.nope
+`);
+    const codes = diagnostics.map(d => d.code ?? '');
+    expect(codes).toContain('when-non-action-binding');
+    expect(codes.filter(code => code.startsWith('render-rule-'))).toEqual([]);
+  });
+
   it('rejects render rules on an @utils.setVariables binding', () => {
     const diagnostics = runLint(`
 variables:
@@ -7628,6 +7885,131 @@ ${RENDER_BODY}connected_subagent Support_Agent:
     );
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+  });
+});
+
+describe('handoffOutputSetRule', () => {
+  function runLint(source: string): Diagnostic[] {
+    const ast = parseDocument(source);
+    const engine = createLintEngine();
+    const { diagnostics } = engine.run(ast, testSchemaCtx);
+    return diagnostics;
+  }
+
+  it('errors when a hand-off set reads @outputs', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent Main:
+  description: "Main topic"
+  reasoning:
+    instructions: ->
+      | Route requests
+    actions:
+      transfer: @utils.transition to @connected_subagent.Support_Agent
+        description: "Transfer to support"
+        set @variables.case_status = @outputs.caseStatus
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'handoff-set-reads-outputs'
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(errors[0].message).toContain('after_response');
+  });
+
+  it('errors when a hand-off set nested in if reads @outputs', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent Main:
+  description: "Main topic"
+  reasoning:
+    instructions: ->
+      | Route requests
+    actions:
+      transfer: @utils.transition to @connected_subagent.Support_Agent
+        description: "Transfer to support"
+        if @variables.case_status == "open":
+          set @variables.case_status = @outputs.caseStatus
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+  outputs:
+    caseStatus: string
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'handoff-set-reads-outputs'
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+  });
+
+  it('allows a set that reads @outputs on a transition to a subagent', () => {
+    const diagnostics = runLint(`
+variables:
+  x: mutable string
+
+start_agent Main:
+  description: "Main topic"
+  reasoning:
+    instructions: ->
+      | Route requests
+    actions:
+      go: @utils.transition to @subagent.Wrap_Up
+        set @variables.x = @outputs.y
+
+subagent Wrap_Up:
+  label: "Wrap up"
+  description: "Wrap up"
+  reasoning:
+    instructions: ->
+      | Done
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'handoff-set-reads-outputs'
+    );
+    expect(errors).toHaveLength(0);
+  });
+});
+
+describe('render rules: which reasoning actions are checked', () => {
+  function runLint(source: string): Diagnostic[] {
+    const ast = parseDocument(source);
+    const engine = createLintEngine();
+    const { diagnostics } = engine.run(ast, testSchemaCtx);
+    return diagnostics;
+  }
+
+  it('reports render-rule-invalid-format-ref on an @actions.X binding to an undefined action', () => {
+    const diagnostics = runLint(`
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      list_it: @actions.does_not_exist
+        when @connection.messaging
+          render: @variables.nope
+`);
+    expect(diagnostics.map(d => d.code)).toContain(
+      'render-rule-invalid-format-ref'
+    );
   });
 });
 

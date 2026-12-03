@@ -424,6 +424,74 @@ connected_subagent Support_Agent:
     expect(errorsAndWarnings).toEqual([]);
   });
 
+  it('omits a hand-off set that reads @outputs', () => {
+    const source = `
+config:
+    agent_name: "TestBot"
+
+variables:
+    case_status: mutable string
+
+start_agent Main:
+    description: "Main topic"
+    reasoning:
+        instructions: ->
+            | Route requests
+        actions:
+            transfer: @utils.transition to @connected_subagent.Support_Agent
+                description: "Transfer to support"
+                set @variables.case_status = @outputs.caseStatus
+
+connected_subagent Support_Agent:
+    target: "agent://Support_Agent"
+    label: "Support Agent"
+    description: "Handles support"
+    outputs:
+        caseStatus: string
+`;
+    const { output, diagnostics } = compile(parseSource(source));
+    const errors = diagnostics.filter(
+      d => d.severity === DiagnosticSeverity.Error
+    );
+    expect(errors).toHaveLength(0);
+
+    const node = findSubagentNode(output, 'Main', 'subagent');
+    const tool = node.tools!.find(t => t.name === 'transfer');
+    expect(tool!.state_updates).toEqual([
+      { [NEXT_TOPIC_VARIABLE]: '"Support_Agent"' },
+    ]);
+  });
+
+  it('does not error when a hand-off set does not read @outputs', () => {
+    const source = `
+config:
+    agent_name: "TestBot"
+
+variables:
+    transferred: mutable boolean
+
+start_agent Main:
+    description: "Main topic"
+    reasoning:
+        instructions: ->
+            | Route requests
+        actions:
+            transfer: @utils.transition to @topic.Wrap_Up
+                set @variables.transferred = True
+
+topic Wrap_Up:
+    description: "Wrap up"
+    reasoning:
+        instructions: ->
+            | Wrap up
+`;
+    const { diagnostics } = compile(parseSource(source));
+    const errors = diagnostics.filter(
+      d => d.severity === DiagnosticSeverity.Error
+    );
+    expect(errors).toHaveLength(0);
+  });
+
   it('should warn on unknown input for @connected_subagent.X tool invocation', () => {
     const source = `
 ${baseConfig}
@@ -719,8 +787,7 @@ connected_subagent Support_Agent:
     expect(tool!.target).toBe('Support_Agent');
     expect(tool!.state_updates).toEqual([{ Last_Agent: '"Support_Agent"' }]);
 
-    // connectedAgentSignature returns empty outputs, so no output-related
-    // diagnostic is expected — the set clause targets a variable, not an output.
+    // The set clause targets a variable, not an @outputs reference.
     expect(
       diagnostics.filter(d => d.severity === DiagnosticSeverity.Error)
     ).toHaveLength(0);
@@ -786,6 +853,92 @@ start_agent Main:
         instructions: ->
             | Handle requests
 `;
+
+  it('emits outputs from the outputs line', () => {
+    const source = `
+${baseConfig}
+variables:
+    caseStatus: mutable string
+
+connected_subagent Support_Agent:
+    target: "agent://Support_Agent"
+    label: "Support Agent"
+    description: "Handles support"
+    outputs:
+        caseStatus: string
+        caseIds: list[id]
+        openedAt: datetime
+    after_response:
+        set @variables.caseStatus = @outputs.caseStatus
+`;
+    const { output, diagnostics } = compile(parseSource(source));
+    const node = findNode(output, 'Support_Agent') as Record<string, unknown>;
+
+    expect(node.outputs).toEqual([
+      { name: 'caseStatus', type: 'string' },
+      { name: 'caseIds', type: 'id', is_list: true },
+      { name: 'openedAt', type: 'timestamp' },
+    ]);
+    expect(
+      diagnostics.filter(d => d.severity === DiagnosticSeverity.Error)
+    ).toHaveLength(0);
+  });
+
+  it('omits outputs when outputs is not declared', () => {
+    const source = `
+${baseConfig}
+connected_subagent Order_Agent:
+    target: "agent://Order_Agent"
+    label: "Order Agent"
+    description: "Handles orders"
+`;
+    const { output } = compile(parseSource(source));
+    const node = findNode(output, 'Order_Agent') as Record<string, unknown>;
+
+    expect(node.outputs).toBeUndefined();
+  });
+
+  it('omits an output type that is not a StateVariableType', () => {
+    const source = `
+${baseConfig}
+connected_subagent Support_Agent:
+    target: "agent://Support_Agent"
+    label: "Support Agent"
+    description: "Handles support"
+    outputs:
+        caseCount: integer
+`;
+    const { output, diagnostics } = compile(parseSource(source));
+    const node = findNode(output, 'Support_Agent') as Record<string, unknown>;
+
+    expect(node.outputs).toBeUndefined();
+    const errors = diagnostics.filter(
+      d => d.severity === DiagnosticSeverity.Error
+    );
+    expect(errors).toHaveLength(0);
+  });
+
+  it('omits an output type that is not a type name', () => {
+    for (const typeExpr of ['"string"', '5']) {
+      const source = `
+${baseConfig}
+connected_subagent Support_Agent:
+    target: "agent://Support_Agent"
+    label: "Support Agent"
+    description: "Handles support"
+    outputs:
+        caseStatus: ${typeExpr}
+`;
+      const { output, diagnostics } = compile(parseSource(source));
+      const node = findNode(output, 'Support_Agent') as Record<string, unknown>;
+
+      expect(node.outputs).toBeUndefined();
+      const errors = diagnostics.filter(
+        d => d.severity === DiagnosticSeverity.Error
+      );
+      expect(errors).toHaveLength(0);
+    }
+  });
 
   it('should not emit after_response when omitted', () => {
     const source = `

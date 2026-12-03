@@ -14,11 +14,13 @@
  *   - messaging: all-or-nothing for routing fields; warns if inputs are defined
  *   - whatsapp_business: warns if inputs are defined (no routing fields required)
  *   - customer_web_client: warns if inputs are defined
+ *   - telephony: warns on the deprecated auto_hangup input
  *
  * Diagnostics: connection-disallowed-field, connection-missing-paired-field,
  *              connection-missing-required-fields, connection-field-not-used,
  *              connection-duplicate-name, unsupported-system-instruction-statement,
- *              conditional-connection-instructions-input
+ *              conditional-connection-instructions-input,
+ *              deprecated-connection-input
  */
 
 import type {
@@ -40,7 +42,7 @@ import {
   walkAstExpressions,
 } from '@agentscript/language';
 import { validateStatements } from '@agentscript/agentscript-dialect';
-import { DiagnosticSeverity } from '@agentscript/types';
+import { DiagnosticSeverity, DiagnosticTag } from '@agentscript/types';
 import type { Range } from '@agentscript/types';
 import { ConnectionBlock } from '../../schema.js';
 import { VALID_SCHEMES } from './action-target.js';
@@ -141,7 +143,7 @@ function fieldError(
     node,
     lintDiagnostic(
       cst.range,
-      `${connectionType} connections do not support ${fieldName}`,
+      `Connection '${connectionType}' does not support '${fieldName}'`,
       DiagnosticSeverity.Error,
       'connection-disallowed-field'
     )
@@ -163,7 +165,7 @@ function fieldNotUsedWarning(
     node,
     lintDiagnostic(
       fieldCst.range,
-      `${connectionType} connections do not use ${fieldName}`,
+      `Connection '${connectionType}' does not use '${fieldName}'`,
       DiagnosticSeverity.Warning,
       'connection-field-not-used'
     )
@@ -178,7 +180,7 @@ function missingFieldsError(node: AstNodeLike, connectionType: string): void {
     node,
     lintDiagnostic(
       cst.range,
-      `${connectionType} connections require at least one configuration field ` +
+      `Connection '${connectionType}' requires at least one configuration field ` +
         `(e.g. description).`,
       DiagnosticSeverity.Error,
       'connection-missing-required-fields'
@@ -193,7 +195,7 @@ function validateSlack(node: AstNodeLike): void {
     if (field === 'adaptive_response_allowed') continue;
     if (field === 'additional_system_instructions') continue;
     if (hasField(node, field)) {
-      fieldError(node, 'Slack', field);
+      fieldError(node, 'slack', field);
     }
   }
 }
@@ -204,7 +206,7 @@ function validateServiceEmail(node: AstNodeLike): void {
     return;
   }
   if (hasField(node, 'escalation_message')) {
-    fieldError(node, 'Service email', 'escalation_message');
+    fieldError(node, 'service_email', 'escalation_message');
   }
   const hasRouteName = hasField(node, 'outbound_route_name');
   const hasRouteType = hasField(node, 'outbound_route_type');
@@ -218,7 +220,7 @@ function validateServiceEmail(node: AstNodeLike): void {
         node,
         lintDiagnostic(
           cst.range,
-          `Service email connections require both outbound_route_name and outbound_route_type, but ${missing} is missing`,
+          `Connection 'service_email' requires both 'outbound_route_name' and 'outbound_route_type', but '${missing}' is missing`,
           DiagnosticSeverity.Error,
           'connection-missing-paired-field'
         )
@@ -244,7 +246,7 @@ function validateMessaging(node: AstNodeLike): void {
         node,
         lintDiagnostic(
           cst.range,
-          `Messaging connections require both outbound_route_name and outbound_route_type, but ${missing} is missing`,
+          `Connection 'messaging' requires both 'outbound_route_name' and 'outbound_route_type', but '${missing}' is missing`,
           DiagnosticSeverity.Error,
           'connection-missing-paired-field'
         )
@@ -254,7 +256,7 @@ function validateMessaging(node: AstNodeLike): void {
 
   // Warn if inputs field is defined - messaging connections don't use inputs
   if (hasField(node, 'inputs')) {
-    fieldNotUsedWarning(node, 'Messaging', 'inputs');
+    fieldNotUsedWarning(node, 'messaging', 'inputs');
   }
 }
 
@@ -264,7 +266,7 @@ function validateWhatsAppBusiness(node: AstNodeLike): void {
     return;
   }
   if (hasField(node, 'inputs')) {
-    fieldNotUsedWarning(node, 'WhatsApp Business', 'inputs');
+    fieldNotUsedWarning(node, 'whatsapp_business', 'inputs');
   }
 }
 
@@ -275,7 +277,7 @@ function validateCustomerWebClient(node: AstNodeLike): void {
   }
   // Warn if inputs field is defined - customer_web_client connections don't use inputs
   if (hasField(node, 'inputs')) {
-    fieldNotUsedWarning(node, 'Customer Web Client', 'inputs');
+    fieldNotUsedWarning(node, 'customer_web_client', 'inputs');
   }
 }
 
@@ -307,7 +309,7 @@ function validateConnectionInputs(node: AstNodeLike): void {
           input,
           lintDiagnostic(
             cst.range,
-            `Connection inputs require type definition. Supported types: ${allowedTypes}.`,
+            `Connection input '${inputName}' must declare a type. Supported types: ${allowedTypes}.`,
             DiagnosticSeverity.Error,
             'connection-input-invalid-type'
           )
@@ -329,7 +331,7 @@ function validateConnectionInputs(node: AstNodeLike): void {
             input,
             lintDiagnostic(
               cst.range,
-              `Connection inputs do not support list types. Supported types: ${allowedTypes}.`,
+              `Connection input '${inputName}' cannot be a list. Supported types: ${allowedTypes}.`,
               DiagnosticSeverity.Error,
               'connection-input-invalid-type'
             )
@@ -382,6 +384,63 @@ function validateConnectionInputs(node: AstNodeLike): void {
 }
 
 /**
+ * Deprecated connection inputs, keyed by connection type and then by input
+ * name, mapped to the warning message.
+ * Maps (not plain objects) so names like `constructor` or `__proto__` never
+ * resolve to inherited properties.
+ */
+const DEPRECATED_CONNECTION_INPUTS: ReadonlyMap<
+  string,
+  ReadonlyMap<string, string>
+> = new Map([
+  [
+    'telephony',
+    new Map([
+      [
+        'auto_hangup',
+        'The auto_hangup input is deprecated and will be removed in a future release. Auto-Hangup is on by default, so remove it from your agent script.',
+      ],
+    ]),
+  ],
+]);
+
+/**
+ * Warn on connection inputs listed in {@link DEPRECATED_CONNECTION_INPUTS}.
+ * Lint only: the input still compiles, so published agents keep their value.
+ */
+function validateDeprecatedConnectionInputs(
+  node: AstNodeLike,
+  connectionType: string
+): void {
+  const deprecated = DEPRECATED_CONNECTION_INPUTS.get(connectionType);
+  if (!deprecated) return;
+
+  const inputs = node.inputs;
+  if (!isNamedMap(inputs)) return;
+
+  for (const [inputName, inputDecl] of inputs) {
+    if (!isAstNodeLike(inputDecl)) continue;
+    const message = deprecated.get(inputName.toLowerCase());
+    if (message === undefined) continue;
+
+    const cst = inputDecl.__cst;
+    if (!cst) continue;
+
+    attachDiagnostic(
+      inputDecl,
+      lintDiagnostic(
+        cst.range,
+        message,
+        DiagnosticSeverity.Warning,
+        'deprecated-connection-input',
+        // Deprecated tag strikes the input through in editors.
+        { tags: [DiagnosticTag.Deprecated] }
+      )
+    );
+  }
+}
+
+/**
  * Validate reasoning.response_actions references
  * - Each action must reference a response_format using @response_formats.format_name syntax
  */
@@ -412,7 +471,7 @@ function validateReasoningResponseActions(node: AstNodeLike): void {
           actionValue,
           lintDiagnostic(
             cst.range,
-            `Response action '${actionName}' must reference a response format using '@response_formats.format_name' syntax`,
+            `Response action '${actionName}' must reference a response format using '@response_formats.<name>' syntax`,
             DiagnosticSeverity.Error,
             'response-action-invalid-reference'
           )
@@ -901,7 +960,7 @@ function validateSchemaField(
     const supportedHint =
       supportedComponentTypes.length > 0
         ? ` Supported types: ${supportedComponentTypes.join(', ')}.`
-        : ` The '${connectionType}' connection does not support component schemas.`;
+        : ` Connection '${connectionType}' does not support component schemas.`;
     attachDiagnostic(
       formatNode,
       lintDiagnostic(
@@ -923,7 +982,7 @@ function validateSchemaField(
       formatNode,
       lintDiagnostic(
         cst.range,
-        `The '${connectionType}' connection does not support the '${schemaComponentType}' component type.`,
+        `Connection '${connectionType}' does not support the '${schemaComponentType}' component type.`,
         DiagnosticSeverity.Error,
         'response-format-component-wrong-surface'
       )
@@ -1058,7 +1117,7 @@ function validateLightningWebComponent(
       responseFormatNode,
       lintDiagnostic(
         schemaRange,
-        `Input '${paramName}' has an invalid lightning_web_component name '${schemaComponentFqn}'. The name must be '<namespace>__<devName>' (e.g., 'acme__MenuCard').`,
+        `Input '${paramName}' has an invalid lightning web component name '${schemaComponentFqn}'. The name must be '<namespace>__<devName>' (e.g., 'acme__MenuCard').`,
         DiagnosticSeverity.Error,
         'response-format-invalid-component-fqn'
       )
@@ -1192,7 +1251,9 @@ class ConnectionValidationPass implements LintPass {
       const key = name.toLowerCase();
 
       // Validate connection-type-specific fields
-      const validator = CONNECTION_VALIDATORS[key];
+      const validator = Object.hasOwn(CONNECTION_VALIDATORS, key)
+        ? CONNECTION_VALIDATORS[key]
+        : undefined;
       if (validator) {
         validator(block);
       } else {
@@ -1201,6 +1262,9 @@ class ConnectionValidationPass implements LintPass {
 
       // Validate connection inputs (applies to all connection types)
       validateConnectionInputs(block);
+
+      // Warn on deprecated inputs for this connection type
+      validateDeprecatedConnectionInputs(block, key);
 
       // Validate response_formats (applies to all connection types)
       validateResponseFormats(block, key);

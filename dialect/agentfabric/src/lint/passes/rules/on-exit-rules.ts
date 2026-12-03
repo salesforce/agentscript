@@ -48,6 +48,7 @@ export function checkOnExitRules(root: Record<string, unknown>): void {
     root.subagent,
     root.generator,
     root.executor,
+    root.handoff,
     root.echo,
   ];
   for (const group of nodeGroups) {

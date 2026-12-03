@@ -1,0 +1,85 @@
+{
+  "schema_version": "2.0",
+  "global_configuration": {
+    "developer_name": "A2UIConnection",
+    "label": "A2UI Connection",
+    "description": "Contains a messaging connection with an A2UI layout response format",
+    "enable_enhanced_event_logs": false,
+    "agent_type": "EinsteinServiceAgent",
+    "context_variables": [],
+    "default_agent_user": "NEW AGENT USER"
+  },
+  "agent_version": {
+    "planner_type": "Atlas__ConcurrentMultiAgentOrchestration",
+    "system_messages": [
+      {
+        "message": "Hi, I'm an AI assistant. How can I help you?",
+        "message_type": "Welcome"
+      },
+      {
+        "message": "Sorry, it looks like something has gone wrong.",
+        "message_type": "Error"
+      }
+    ],
+    "state_variables": [
+      {
+        "developer_name": "AgentScriptInternal_next_topic",
+        "label": "Next Topic",
+        "description": "The next topic to be visited",
+        "data_type": "string",
+        "is_list": false,
+        "default": "\"__EMPTY__\"",
+        "visibility": "Internal"
+      },
+      {
+        "developer_name": "AgentScriptInternal_agent_instructions",
+        "label": "Agent Instructions",
+        "description": "The agent instructions",
+        "data_type": "string",
+        "is_list": false,
+        "default": "''",
+        "visibility": "Internal"
+      }
+    ],
+    "initial_node": "start_agent",
+    "nodes": [
+      {
+        "type": "subagent",
+        "reasoning_type": "salesforce.default",
+        "description": "start agent block",
+        "tools": [],
+        "developer_name": "start_agent",
+        "label": "Start Agent",
+        "action_definitions": [],
+        "instructions": "You are an AI Agent"
+      }
+    ],
+    "surfaces": [
+      {
+        "surface_type": "messaging",
+        "adaptive_response_allowed": true,
+        "outbound_route_configs": [],
+        "response_formats": [
+          {
+            "developer_name": "order_card",
+            "label": "Order Card",
+            "description": "Use this format to show an order summary.",
+            "input_schema": "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"description\":\"Order title\"}},\"required\":[\"title\"]}",
+            "a2ui": {
+              "catalog_id": "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json",
+              "components": "[{\"id\":\"root\",\"component\":\"Card\",\"child\":\"title\"},{\"id\":\"title\",\"component\":\"Text\",\"text\":{\"path\":\"/title\"}}]"
+            }
+          }
+        ],
+        "capabilities": {
+          "a2ui_enabled": true
+        }
+      }
+    ],
+    "modality_parameters": {},
+    "additional_parameters": {
+      "reset_to_initial_node": true,
+      "system_messages": "[{\"message\": \"Hi, I'm an AI assistant. How can I help you?\", \"messageType\": \"Welcome\"}, {\"message\": \"Sorry, it looks like something has gone wrong.\", \"messageType\": \"Error\"}]"
+    }
+  }
+}

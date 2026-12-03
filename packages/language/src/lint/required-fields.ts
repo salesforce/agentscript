@@ -5,8 +5,7 @@
  * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
  */
 
-import type { AstRoot, FieldType, AstNodeLike, Range } from '../core/types.js';
-import { toRange } from '../core/types.js';
+import type { AstRoot, FieldType, AstNodeLike } from '../core/types.js';
 import { DiagnosticSeverity, attachDiagnostic } from '../core/diagnostics.js';
 import {
   storeKey,
@@ -14,46 +13,11 @@ import {
   type LintPass,
   type PassStore,
 } from '../core/analysis/lint-engine.js';
-import { lintDiagnostic } from './lint-utils.js';
+import { lintDiagnostic, blockHeaderRange } from './lint-utils.js';
 import { walkSchema } from '../core/analysis/schema-walker.js';
 
 function isRequired(fieldType: FieldType): boolean {
   return fieldType.__metadata?.required === true;
-}
-
-/**
- * Return the block declaration line range for diagnostics.
- * Navigates from the CST node up to the parent mapping_element's key node
- * so the diagnostic highlights just the declaration (e.g. "start_agent topic_selector:")
- * rather than the entire block content.
- */
-function blockHeaderRange(instance: AstNodeLike): Range {
-  const fallback: Range = {
-    start: { line: 0, character: 0 },
-    end: { line: 0, character: 0 },
-  };
-  const cst = instance.__cst;
-  if (!cst) return fallback;
-
-  const node = cst.node;
-  const mappingElement =
-    node.type === 'mapping_element'
-      ? node
-      : node.parent?.type === 'mapping_element'
-        ? node.parent
-        : null;
-
-  if (mappingElement) {
-    const keyNode = mappingElement.childForFieldName('key');
-    if (keyNode) {
-      return toRange(keyNode);
-    }
-  }
-
-  return {
-    start: cst.range.start,
-    end: { line: cst.range.start.line, character: cst.range.start.character },
-  };
 }
 
 class RequiredFieldPass implements LintPass {

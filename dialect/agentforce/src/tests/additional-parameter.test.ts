@@ -134,11 +134,10 @@ start_agent main:
   });
 
   // Deprecated additional_parameter__ fields → Warning (config keeps working),
-  // steering authors to the first-class config.runtime.* equivalents. Cases are
+  // steering authors to their first-class replacements. Cases are
   // derived from the pass's exported map so there's a single source of truth.
-  for (const [suffix, runtimeField] of DEPRECATED_ADDITIONAL_PARAMS) {
+  for (const [suffix, replacement] of DEPRECATED_ADDITIONAL_PARAMS) {
     const field = `additional_parameter__${suffix}`;
-    const replacement = `config.runtime.${runtimeField}`;
     it(`should emit a deprecation warning for ${field}`, () => {
       const source = `
 config:

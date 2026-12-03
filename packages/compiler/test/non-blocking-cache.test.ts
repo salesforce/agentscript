@@ -330,6 +330,7 @@ start_agent main:
           surface_type: 'messaging',
           response_format_name: renderer,
           end_turn: true,
+          input_bindings: {},
         },
       ]);
     }

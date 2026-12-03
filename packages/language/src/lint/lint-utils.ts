@@ -5,8 +5,8 @@
  * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
  */
 
-import type { CstMeta, Range } from '../core/types.js';
-import { isAstNodeLike } from '../core/types.js';
+import type { AstNodeLike, CstMeta, Range } from '../core/types.js';
+import { isAstNodeLike, toRange } from '../core/types.js';
 import { DiagnosticSeverity, DiagnosticTag } from '../core/diagnostics.js';
 import type { Diagnostic } from '../core/diagnostics.js';
 import { decomposeAtMemberExpression } from '../core/expressions.js';
@@ -149,4 +149,39 @@ export function extractVariableRef(expr: unknown): string | null {
   const decomposed = decomposeAtMemberExpression(expr);
   if (!decomposed || decomposed.namespace !== 'variables') return null;
   return decomposed.property;
+}
+
+/**
+ * Return the block declaration line range for diagnostics.
+ * Navigates from the CST node up to the parent mapping_element's key node
+ * so the diagnostic highlights just the declaration (e.g. "start_agent topic_selector:")
+ * rather than the entire block content.
+ */
+export function blockHeaderRange(instance: AstNodeLike): Range {
+  const fallback: Range = {
+    start: { line: 0, character: 0 },
+    end: { line: 0, character: 0 },
+  };
+  const cst = instance.__cst;
+  if (!cst) return fallback;
+
+  const node = cst.node;
+  const mappingElement =
+    node.type === 'mapping_element'
+      ? node
+      : node.parent?.type === 'mapping_element'
+        ? node.parent
+        : null;
+
+  if (mappingElement) {
+    const keyNode = mappingElement.childForFieldName('key');
+    if (keyNode) {
+      return toRange(keyNode);
+    }
+  }
+
+  return {
+    start: cst.range.start,
+    end: { line: cst.range.start.line, character: cst.range.start.character },
+  };
 }

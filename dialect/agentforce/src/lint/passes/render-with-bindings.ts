@@ -328,6 +328,9 @@ class BindingValidator {
    */
   private currentConnection: string | undefined;
 
+  /** The response format named by the `render:` value, set per render. */
+  private currentFormat: string | undefined;
+
   constructor(
     private readonly entry: ReasoningActionEntry,
     private readonly shapeIndex: ResponseFormatShapeIndex,
@@ -473,6 +476,7 @@ class BindingValidator {
 
     const parsed = parseFormatRef(render.value);
     if (!parsed) return; // bad ref — render-rules reports it
+    this.currentFormat = parsed.name;
 
     // Longform ref may name a different connection than the enclosing `when`
     // (render-rules flags that mismatch); resolve against the ref's own
@@ -565,7 +569,7 @@ class BindingValidator {
         continue;
       }
 
-      const label = `format input '${param}'`;
+      const label = `response format input '${param}'`;
 
       // Validate that all bound action outputs are marked displayable
       for (const { reference, output } of findOutputReferences(stmt.value)) {
@@ -991,7 +995,7 @@ class BindingValidator {
       stmt,
       lintDiagnostic(
         range,
-        `'${param}' is not a declared input of this response format`,
+        `The input '${param}' is not declared in response format '${this.currentFormat}'`,
         DiagnosticSeverity.Error,
         'render-with-unknown-input',
         { suggestion }
@@ -1049,7 +1053,7 @@ class BindingValidator {
       render as AstNodeLike,
       lintDiagnostic(
         renderRange,
-        `The built-in '${formatName}' response format has no fields to fill in — remove the \`with\` bindings`,
+        `The built-in '${formatName}' response format has no fields to fill in; remove the 'with' clauses`,
         DiagnosticSeverity.Error,
         'render-with-primitive-no-fields'
       )
@@ -1084,8 +1088,8 @@ class BindingValidator {
       lintDiagnostic(
         renderRange,
         missing.length === 1
-          ? `Required input '${missing[0]}' is not bound by a \`with\` clause`
-          : `Required inputs are not bound by \`with\` clauses: ${missing.join(
+          ? `Required input '${missing[0]}' is not bound by a 'with' clause`
+          : `Required inputs are not bound by 'with' clauses: ${missing.join(
               ', '
             )}`,
         DiagnosticSeverity.Error,
@@ -1101,7 +1105,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        `${label} is required and cannot be None`,
+        `${capitalize(label)} is required and cannot be None`,
         DiagnosticSeverity.Error,
         'render-with-required-none'
       )
@@ -1115,7 +1119,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        message,
+        capitalize(message),
         DiagnosticSeverity.Warning,
         'render-with-type-mismatch'
       )
@@ -1129,7 +1133,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        `${label} cannot be left as \`...\` — give it a fixed value, @variables, or @outputs`,
+        `${capitalize(label)} cannot be left as '...'; give it a fixed value, @variables, or @outputs`,
         DiagnosticSeverity.Error,
         'render-with-ellipsis'
       )
@@ -1143,7 +1147,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        message,
+        capitalize(message),
         DiagnosticSeverity.Warning,
         'render-with-constraint-violation'
       )
@@ -1205,8 +1209,8 @@ class BindingValidator {
       lintDiagnostic(
         range,
         missing.length === 1
-          ? `${label} is missing a binding for required field '${missing[0]}'`
-          : `${label} is missing bindings for required fields: ${missing.join(
+          ? `${capitalize(label)} is missing a binding for required field '${missing[0]}'`
+          : `${capitalize(label)} is missing bindings for required fields: ${missing.join(
               ', '
             )}`,
         DiagnosticSeverity.Error,
@@ -1227,7 +1231,7 @@ class BindingValidator {
       node as AstNodeLike,
       lintDiagnostic(
         range,
-        `Duplicate binding for ${noun} '${name}' — the last value wins`,
+        `Duplicate binding for ${noun} '${name}': the last value wins`,
         DiagnosticSeverity.Warning,
         'render-with-duplicate-input'
       )
@@ -1241,7 +1245,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        `Output '${output}' is not displayable: set \`is_displayable: True\` on it`,
+        `Output '${output}' is not displayable: set 'is_displayable: True' on it`,
         DiagnosticSeverity.Warning,
         'render-with-non-displayable-output'
       )
@@ -1259,7 +1263,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        `${label} must explicitly bind each parameter, e.g. \`with ${param} = {param1: <value>, param2: <value>}\``,
+        `${capitalize(label)} must explicitly bind each parameter, e.g. 'with ${param} = {param1: <value>, param2: <value>}'`,
         DiagnosticSeverity.Error,
         'render-with-component-non-dict-value'
       )
@@ -1273,7 +1277,7 @@ class BindingValidator {
       value as AstNodeLike,
       lintDiagnostic(
         range,
-        `${label} can only be bound to an action output (\`@outputs.<field>\`) or a literal`,
+        `${capitalize(label)} can only be bound to an action output ('@outputs.<field>') or a string, number, or boolean literal`,
         DiagnosticSeverity.Error,
         'render-with-component-unsupported-value'
       )
@@ -1317,7 +1321,7 @@ function validateAtMostOneRenderRulePerActionDefinition(
         render as AstNodeLike,
         lintDiagnostic(
           range,
-          `'${entry.refActionName}' can only have one ${connection} render rule per subagent`,
+          `Action '${entry.refActionName}' can only have one 'when @connection.${connection}' per subagent`,
           DiagnosticSeverity.Error,
           'render-with-duplicate-render-rule'
         )
@@ -1329,6 +1333,11 @@ function validateAtMostOneRenderRulePerActionDefinition(
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
+
+/** Uppercases the first character, for messages that open with a label. */
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /**
  * Returns every `@outputs.X` in a value, including inside dicts, lists, and

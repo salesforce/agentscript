@@ -50,7 +50,7 @@ export function validateOutput(
     // avoid duplicate diagnostics.
     if (isLocaleField(path)) continue;
 
-    // starter_prompts value constraints (max-20 entries, 1-50 chars) are
+    // starter_prompts value constraints (max-20 entries, 1-100 chars) are
     // reported by the dialect lint pass with friendly wording — skip the
     // generic Zod restatement here to avoid duplicate diagnostics.
     if (isRecommendedPromptsField(path)) continue;

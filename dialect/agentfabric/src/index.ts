@@ -40,6 +40,7 @@ export {
   SubagentBlock,
   GeneratorBlock,
   ExecutorBlock,
+  HandoffBlock,
   RouterRouteBlock,
   RouterOtherwiseBlock,
   RouterBlock,
@@ -70,6 +71,7 @@ import type {
   SubagentBlock,
   GeneratorBlock,
   ExecutorBlock,
+  HandoffBlock,
   RouterRouteBlock,
   RouterOtherwiseBlock,
   RouterBlock,
@@ -86,6 +88,7 @@ export type ParsedOrchestrator = InferFieldType<typeof OrchestratorBlock>;
 export type ParsedSubagent = InferFieldType<typeof SubagentBlock>;
 export type ParsedGenerator = InferFieldType<typeof GeneratorBlock>;
 export type ParsedExecutor = InferFieldType<typeof ExecutorBlock>;
+export type ParsedHandoff = InferFieldType<typeof HandoffBlock>;
 export type ParsedRouterRoute = InferFieldType<typeof RouterRouteBlock>;
 export type ParsedRouterOtherwise = InferFieldType<typeof RouterOtherwiseBlock>;
 export type ParsedRouter = InferFieldType<typeof RouterBlock>;

@@ -28,6 +28,38 @@ describe('CollectClause', () => {
     expect(header).not.toContain(':');
   });
 
+  it('emits multiple targets comma-separated on the header line', () => {
+    const clause = new CollectClause(
+      new StringLiteral('@variables.a') as never,
+      new StringLiteral('Ask me'),
+      [new StringLiteral('@variables.b') as never]
+    );
+    const [header] = clause.__emit({ indent: 0 }).split('\n');
+    expect(header).toBe('ask for "@variables.a", "@variables.b"');
+  });
+
+  it('keeps the single-variable shape and adds additionalTargets only when needed', () => {
+    const a = new StringLiteral('@variables.a') as never;
+    const b = new StringLiteral('@variables.b') as never;
+    const instructions = new StringLiteral('Ask me');
+
+    const single = new CollectClause(a, instructions);
+    expect(single.target).toBe(a);
+    expect(single.targets).toEqual([a]);
+    expect(Object.keys(single)).not.toContain('additionalTargets');
+    expect(JSON.parse(JSON.stringify(single))).not.toHaveProperty(
+      'additionalTargets'
+    );
+
+    const multi = new CollectClause(a, instructions, [b]);
+    expect(multi.target).toBe(a);
+    expect(multi.additionalTargets).toEqual([b]);
+    expect(multi.targets).toEqual([a, b]);
+    // `targets` is a getter, so walkers that enumerate own properties do not
+    // visit any target twice.
+    expect(Object.keys(multi)).not.toContain('targets');
+  });
+
   it('reports its kind', () => {
     const clause = new CollectClause(
       new StringLiteral('@variables.x') as never,

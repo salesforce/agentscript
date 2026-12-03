@@ -18,6 +18,10 @@ export enum DiagnosticSeverity {
   Hint = 4,
 }
 
+/**
+ * LSP DiagnosticTag values. MUST NOT be changed -- LSP clients depend on these exact values.
+ * @see https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#diagnosticTag
+ */
 export enum DiagnosticTag {
   Unnecessary = 1,
   Deprecated = 2,

@@ -896,7 +896,7 @@ connection service_email:
       );
       expect(schemaErrors).toHaveLength(1);
       expect(schemaErrors[0].message).toBe(
-        "Input 'penguin_form' has unsupported schema type 'city'. The 'service_email' connection does not support component schemas."
+        "Input 'penguin_form' has unsupported schema type 'city'. Connection 'service_email' does not support component schemas."
       );
     });
 
@@ -978,7 +978,7 @@ connection penguin:
       expect(surfaceErrors.length).toBeGreaterThan(0);
       expect(surfaceErrors[0].severity).toBe(1 /* Error */);
       expect(surfaceErrors[0].message).toBe(
-        "The 'penguin' connection does not support the 'messaging_component' component type."
+        "Connection 'penguin' does not support the 'messaging_component' component type."
       );
     });
 
@@ -1219,7 +1219,7 @@ connection customer_web_client:
         expect(surfaceErrors).toHaveLength(1);
         expect(surfaceErrors[0].severity).toBe(1 /* Error */);
         expect(surfaceErrors[0].message).toBe(
-          `The '${connection}' connection does not support the 'lightning_web_component' component type.`
+          `Connection '${connection}' does not support the 'lightning_web_component' component type.`
         );
       }
     );

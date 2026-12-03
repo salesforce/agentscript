@@ -176,7 +176,33 @@ function compileResponseFormat(
     formatDef.invocation_target_name = invocationTargetName;
   }
 
+  const a2ui = compileA2UILayout(def['a2ui']);
+  if (a2ui) {
+    formatDef.a2ui = a2ui;
+  }
+
   return formatDef;
+}
+
+/**
+ * Compile an `a2ui:` block into an A2UILayout. `components` is parsed JSON in
+ * the AST (JsonLiteral) and a JSON array string in AgentJSON.
+ */
+function compileA2UILayout(node: unknown): ResponseFormat['a2ui'] {
+  if (!node || typeof node !== 'object') return undefined;
+  const block = node as Record<string, unknown>;
+  const catalogId = extractStringValue(block['catalog_id']);
+  // The dialect's JsonLiteral node holds the parsed JSON on `.value`
+  const components = (block['components'] as { value?: unknown } | undefined)
+    ?.value;
+  // Missing/invalid parts are reported by the dialect; emit only a full layout
+  if (catalogId === undefined || !Array.isArray(components)) {
+    return undefined;
+  }
+  return {
+    catalog_id: catalogId,
+    components: JSON.stringify(components),
+  };
 }
 
 // --- Structured input schema compilation ---

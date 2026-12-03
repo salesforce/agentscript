@@ -44,6 +44,7 @@ function readSourceBinding(decl: AstNodeLike): string | undefined {
 export { actionTargetSchemeRule } from './action-target.js';
 export { executionModeRule } from './execution-mode.js';
 export { skillTargetSchemeRule } from './skill-target.js';
+export { memoryPromptTargetSchemeRule } from './memory-prompt-target.js';
 export {
   hyperclassifierExtractor,
   hyperclassifierConstraintsRule,
@@ -55,6 +56,8 @@ export {
   connectionInputsIndexKey,
 } from './response-format-shape.js';
 export { renderWithBindingsRule } from './render-with-bindings.js';
+export { a2uiValidationRule } from './a2ui-validation.js';
+export { connectionCapabilitiesRule } from './connection-capabilities.js';
 export type {
   RenderInputInfo,
   RenderInputConstraints,
@@ -86,10 +89,12 @@ export { recommendedPromptsValidationRule } from './recommended-prompts-validati
 export { workflowBetaNoticeRule } from './workflow-beta-notice.js';
 export { workflowSelfTransitionRule } from './workflow-self-transition.js';
 export { liveExperimentalRule } from './live-experimental.js';
+export { processorsDefaultParamsRule } from './processors-default-params.js';
 
 import { actionTargetSchemeRule } from './action-target.js';
 import { executionModeRule } from './execution-mode.js';
 import { skillTargetSchemeRule } from './skill-target.js';
+import { memoryPromptTargetSchemeRule } from './memory-prompt-target.js';
 import {
   hyperclassifierExtractor,
   hyperclassifierConstraintsRule,
@@ -97,6 +102,8 @@ import {
 import { connectionValidationRule } from './connection-validation.js';
 import { responseFormatShapeAnalyzer } from './response-format-shape.js';
 import { renderWithBindingsRule } from './render-with-bindings.js';
+import { a2uiValidationRule } from './a2ui-validation.js';
+import { connectionCapabilitiesRule } from './connection-capabilities.js';
 import { systemMessageVariablesRule } from './system-message-variables.js';
 import {
   boundInputsRule,
@@ -120,6 +127,7 @@ import { recommendedPromptsValidationRule } from './recommended-prompts-validati
 import { workflowBetaNoticeRule } from './workflow-beta-notice.js';
 import { workflowSelfTransitionRule } from './workflow-self-transition.js';
 import { liveExperimentalRule } from './live-experimental.js';
+import { processorsDefaultParamsRule } from './processors-default-params.js';
 
 /** All Agentforce lint rules — extends AgentScript rules with security checks. */
 export function defaultRules(): LintPass[] {
@@ -147,11 +155,14 @@ export function defaultRules(): LintPass[] {
     actionTargetSchemeRule(),
     executionModeRule(),
     skillTargetSchemeRule(),
+    memoryPromptTargetSchemeRule(),
     hyperclassifierExtractor(),
     hyperclassifierConstraintsRule(),
     connectionValidationRule(),
     responseFormatShapeAnalyzer(),
     renderWithBindingsRule(),
+    a2uiValidationRule(),
+    connectionCapabilitiesRule(),
     systemMessageVariablesRule(),
     boundInputsRule(),
     connectedAgentTargetPass(),
@@ -171,5 +182,6 @@ export function defaultRules(): LintPass[] {
     workflowBetaNoticeRule(),
     workflowSelfTransitionRule(),
     liveExperimentalRule(),
+    processorsDefaultParamsRule(),
   ];
 }

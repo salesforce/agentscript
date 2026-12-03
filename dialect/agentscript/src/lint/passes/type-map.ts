@@ -85,6 +85,15 @@ export interface ConnectedAgentInputInfo extends ParamInfo {
 
 export interface ConnectedAgentInfo {
   inputs: Map<string, ConnectedAgentInputInfo>;
+  /**
+   * Output variable names declared on `outputs:`, in the same shape as an
+   * action output (`extractOutputParamMap`).
+   */
+  outputs: Map<string, OutputParamInfo>;
+  /** Each `outputs:` declaration, including ones whose type is not a type name. */
+  outputDeclarations: Map<string, AstNodeLike>;
+  /** Statements in `after_response`, when that procedure is present. */
+  afterResponse?: readonly AstNodeLike[];
   /** The target URI string value, if present (e.g. "agent://Agent_Name"). */
   target?: string;
   /** The AST node for the target field (for diagnostic attachment). */
@@ -199,6 +208,18 @@ export function extractParamMap(mapValue: unknown): Map<string, ParamInfo> {
     result.set(name, info);
   }
 
+  return result;
+}
+
+function collectOutputDeclarations(
+  mapValue: unknown
+): Map<string, AstNodeLike> {
+  const result = new Map<string, AstNodeLike>();
+  if (!mapValue || !isNamedMap(mapValue)) return result;
+  for (const [name, decl] of mapValue as NamedMap<unknown>) {
+    if (!decl || typeof decl !== 'object') continue;
+    result.set(name, decl as AstNodeLike);
+  }
   return result;
 }
 
@@ -372,7 +393,19 @@ class TypeMapAnalyzer implements LintPass {
             ? targetNode.value
             : undefined;
 
-        connectedAgents.set(agentName, { inputs, target, targetNode });
+        const afterResponse = node.after_response as AstNodeLike | undefined;
+        const afterResponseStatements = Array.isArray(afterResponse?.statements)
+          ? (afterResponse.statements as readonly AstNodeLike[])
+          : undefined;
+
+        connectedAgents.set(agentName, {
+          inputs,
+          outputs: extractOutputParamMap(node.outputs),
+          outputDeclarations: collectOutputDeclarations(node.outputs),
+          afterResponse: afterResponseStatements,
+          target,
+          targetNode,
+        });
       }
     }
 
