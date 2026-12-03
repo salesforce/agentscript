@@ -7,10 +7,38 @@
 
 import { describe, it, expect } from 'vitest';
 import { compile } from '../src/compile.js';
+import { DiagnosticSeverity } from '../src/diagnostics.js';
 import { parseSource, findNode } from './test-utils.js';
 
 function compileSource(source: string) {
   return compile(parseSource(source));
+}
+
+function subagentWithParams(params: string) {
+  return `
+config:
+    developer_name: "TestAgent"
+
+subagent probe:
+    description: "Probe"
+    model_config:
+        model: "model://gpt-4"
+        params:
+${params
+  .split('\n')
+  .map(line => (line.trim() ? `            ${line}` : line))
+  .join('\n')}
+    reasoning:
+        instructions: ->
+            | Help
+`;
+}
+
+function warningsOf(source: string) {
+  const { diagnostics } = compileSource(source);
+  return diagnostics
+    .filter(d => d.severity === DiagnosticSeverity.Warning)
+    .map(d => d.message);
 }
 
 describe('SubAgent model_config inheritance', () => {
@@ -523,5 +551,64 @@ subagent topic4:
         configuration: { temperature: 0.7, max_tokens: 2000 },
       });
     });
+  });
+});
+
+describe('Unsupported model_config params values', () => {
+  // An identifier is not a literal the compiler can evaluate, so it is
+  // dropped. This must be true whether it sits directly under `params` or
+  // inside a list or dict there: in every position the author loses a value
+  // and the warning is the only thing that tells them.
+  const UNSUPPORTED = 'Unsupported parameter value type "Identifier"';
+
+  it('warns when a top-level param value is unsupported', () => {
+    const warnings = warningsOf(
+      subagentWithParams('temperature: 0.7\nstop: some_variable')
+    );
+    expect(warnings).toEqual([expect.stringContaining(UNSUPPORTED)]);
+  });
+
+  it('warns when an unsupported value sits inside a list param', () => {
+    const source = subagentWithParams('stop: [some_variable, "x"]');
+    const warnings = warningsOf(source);
+
+    expect(warnings).toEqual([expect.stringContaining(UNSUPPORTED)]);
+
+    // The supported element is still emitted; only the unsupported one goes.
+    const node = findNode(compileSource(source).output, 'probe', 'subagent');
+    expect(node.model_configuration?.configuration).toEqual({ stop: ['x'] });
+  });
+
+  it('warns when an unsupported value sits inside a dict param', () => {
+    const source = subagentWithParams('extra: {a: some_variable, b: 1}');
+    const warnings = warningsOf(source);
+
+    expect(warnings).toEqual([expect.stringContaining(UNSUPPORTED)]);
+
+    const node = findNode(compileSource(source).output, 'probe', 'subagent');
+    expect(node.model_configuration?.configuration).toEqual({
+      extra: { b: 1 },
+    });
+  });
+
+  it('warns once per unsupported value, however deep', () => {
+    const source = subagentWithParams(
+      'a: [some_variable, 1]\nb: {k: [some_variable]}'
+    );
+    const warnings = warningsOf(source);
+
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) {
+      expect(warning).toContain(UNSUPPORTED);
+    }
+  });
+
+  it('does not warn for supported nested values', () => {
+    // Booleans are `True`/`False` in AgentScript; a lowercase `true` is an
+    // identifier, and so would (correctly) be reported as unsupported.
+    const warnings = warningsOf(
+      subagentWithParams('stop: ["a", "b"]\nextra: {k: [1, 2, True]}')
+    );
+    expect(warnings).toEqual([]);
   });
 });
