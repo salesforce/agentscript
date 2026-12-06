@@ -471,6 +471,30 @@ variables:
     expect(sv!.default).toBe(-1);
   });
 
+  it.each([
+    { type: 'number', literal: '+1', expected: 1 },
+    { type: 'number', literal: '+0', expected: 0 },
+    { type: 'number', literal: '+(-1)', expected: -1 },
+    {
+      type: 'object',
+      literal: '{"positive": +1, "negative": -2}',
+      expected: { positive: 1, negative: -2 },
+    },
+    { type: 'list[number]', literal: '[+1, -2, +0]', expected: [1, -2, 0] },
+  ])(
+    'preserves unary plus in $type default $literal',
+    ({ type, literal, expected }) => {
+      const result = compileSource(
+        agentSource(`
+variables:
+    signed: mutable ${type} = ${literal}`)
+      );
+
+      expect(result.diagnostics).toEqual([]);
+      expect(findStateVar(result, 'signed')!.default).toStrictEqual(expected);
+    }
+  );
+
   it('should handle variable with False default value', () => {
     const result = compileSource(
       agentSource(`
@@ -1251,5 +1275,53 @@ variables:
 
     expect(findStateVar(result, 'obj_none')!.default).toBeUndefined();
     expect(findStateVar(result, 'obj_no_default')!.default).toBeUndefined();
+  });
+});
+
+describe('issue #101: empty objects in variable defaults', () => {
+  it.each([
+    {
+      name: 'an empty child beside a populated child',
+      type: 'object',
+      literal: '{"empty": {}, "full": {"n": 1}}',
+      expected: { empty: {}, full: { n: 1 } },
+    },
+    {
+      name: 'a recursive chain ending in an empty object',
+      type: 'object',
+      literal: '{"a": {"b": {}}}',
+      expected: { a: { b: {} } },
+    },
+    {
+      name: 'empty objects at their original list positions',
+      type: 'list[object]',
+      literal: '[{}, {"n": 1}, {}]',
+      expected: [{}, { n: 1 }, {}],
+    },
+    {
+      name: 'a list containing only empty objects',
+      type: 'list[object]',
+      literal: '[{}, {}]',
+      expected: [{}, {}],
+    },
+    {
+      name: 'an empty object inside a nested list',
+      type: 'object',
+      literal: '{"a": [{}]}',
+      expected: { a: [{}] },
+    },
+  ])('preserves $name', ({ type, literal, expected }) => {
+    const result = compileSource(
+      agentSource(`
+variables:
+    payload: mutable ${type} = ${literal}`)
+    );
+
+    expect(
+      result.diagnostics.filter(d => d.severity === DiagnosticSeverity.Error)
+    ).toEqual([]);
+    const variable = findStateVar(result, 'payload');
+    expect(variable).toBeDefined();
+    expect(variable!.default).toStrictEqual(expected);
   });
 });

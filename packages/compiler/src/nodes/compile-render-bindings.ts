@@ -17,6 +17,7 @@ import {
   ListLiteral,
   NoneLiteral,
 } from '@agentscript/language';
+import { parseSchemaComponent } from '@agentscript/agentforce-dialect';
 import type { CompilerContext } from '../compiler-context.js';
 import type { InputBindingValue } from '../types.js';
 import { compileExpression } from '../expressions/compile-expression.js';
@@ -37,22 +38,31 @@ type DeclaredInputs = NamedMap<ParameterDeclarationNode>;
  *
  * Binding is all-or-nothing: once any input is bound, every declared input of
  * the render target is emitted. Unbound inputs compile to their default value.
+ * A lightning web component format always emits its inputs, so its parameter
+ * defaults reach the component even without a `with`.
  *
- * Returns undefined when nothing is bound.
+ * Returns an empty map when nothing is bound and the format is not a
+ * lightning web component.
  */
 export function compileRenderInputBindings(
   renderStmt: RenderStatement,
   surface: string,
   formatName: string,
   ctx: CompilerContext
-): Record<string, InputBindingValue> | undefined {
+): Record<string, InputBindingValue> {
   // A clause without a param exists only after a parse error; it binds nothing.
   const withClauses = renderStmt.body.filter(
     (s): s is WithClause => s instanceof WithClause && !!s.param
   );
-  if (withClauses.length === 0) return undefined;
-
   const inputs = ctx.responseFormatInputs.get(surface)?.get(formatName);
+  // Emit a lightning web component's inputs even without a `with`, so its
+  // parameter defaults reach the component.
+  const alwaysEmitInputs = iterateNamedMap(inputs).some(
+    ([, decl]) =>
+      parseSchemaComponent(decl.properties)?.type === 'lightning_web_component'
+  );
+  if (withClauses.length === 0 && !alwaysEmitInputs) return {};
+
   const previousConnection = ctx.connectionName;
   // `@inputs.Y` in a value resolves against this connection.
   ctx.connectionName = surface;

@@ -22,6 +22,11 @@ import {
   extractBooleanValue,
   iterateNamedMap,
 } from '../ast-helpers.js';
+import {
+  outputDeclarationType,
+  scriptOutputType,
+  type ScriptOutputType,
+} from '@agentscript/agentscript-dialect';
 import { normalizeDeveloperName, parseUri } from '../utils.js';
 import { compileExpression } from '../expressions/compile-expression.js';
 import { extractStatements } from './compile-subagent-node.js';
@@ -42,6 +47,7 @@ export function compileConnectedAgentNode(
 
   const delegateEscalation = extractBooleanValue(block.delegate_escalation);
   const boundInputs = compileBoundInputs(block.inputs, ctx);
+  const outputs = compileOutputs(block.outputs);
 
   const afterResponseStmts = extractStatements(block.after_response);
   const afterResponse =
@@ -81,6 +87,9 @@ export function compileConnectedAgentNode(
   if (boundInputs !== undefined) {
     node.bound_inputs = boundInputs;
   }
+  if (outputs !== undefined) {
+    node.outputs = outputs;
+  }
   if (afterResponse !== undefined && afterResponse.length > 0) {
     node.after_response = afterResponse;
   }
@@ -108,6 +117,39 @@ function compileBoundInputs(
   }
 
   return Object.keys(result).length > 0 ? result : undefined;
+}
+
+interface OutputEmit {
+  name: string;
+  type: ScriptOutputType;
+  is_list?: boolean;
+}
+
+/**
+ * Emit each script `outputs:` entry as an agent-dsl `Output` on
+ * `RelatedAgent.outputs`. `list[id]` becomes `{ type: 'id', is_list: true }`.
+ * A scalar omits `is_list`; the DSL defaults it to false.
+ * A type that is not emitted is left out. Lint reports that error.
+ */
+function compileOutputs(
+  outputs: NamedMap<ParameterDeclarationNode> | undefined
+): OutputEmit[] | undefined {
+  if (!outputs || outputs.size === 0) return undefined;
+
+  const result: OutputEmit[] = [];
+  for (const [name, decl] of iterateNamedMap(outputs)) {
+    const resolved = outputDeclarationType(decl.type);
+    const type = resolved ? scriptOutputType(resolved.scalar) : undefined;
+    if (!resolved || !type) continue;
+
+    if (resolved.isList) {
+      result.push({ name, type, is_list: true });
+    } else {
+      result.push({ name, type });
+    }
+  }
+
+  return result.length > 0 ? result : undefined;
 }
 
 /**

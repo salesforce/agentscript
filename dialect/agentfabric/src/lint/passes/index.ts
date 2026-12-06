@@ -21,6 +21,8 @@ import {
 } from '@agentscript/language';
 import { undefinedReferencePass } from './rules/undefined-reference.js';
 import { agentFabricSemanticPass } from './agentfabric-semantic.js';
+import { actionHttpHeadersPass } from './action-http-headers.js';
+import { a2aActionInputsPass } from './a2a-action-inputs.js';
 import { strictSchemaValidationPass } from './strict-schema-validation.js';
 import { suppressActionsNamespaceUndefinedReferencePass } from './suppress-tools-namespace-undefined-reference.js';
 import { spreadOperandTypePass } from './spread-operand-type.js';
@@ -67,6 +69,8 @@ export function defaultRules(): LintPass[] {
     spreadContextPass(),
     spreadOperandTypePass(),
     agentFabricSemanticPass(),
+    actionHttpHeadersPass(),
+    a2aActionInputsPass(),
     unusedNodePass(),
     strictSchemaValidationPass(),
     // Validation

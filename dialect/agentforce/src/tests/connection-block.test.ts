@@ -15,6 +15,7 @@ import {
 } from '@agentscript/language';
 import type { NamedBlockFactory, Schema } from '@agentscript/language';
 import type { Diagnostic } from '@agentscript/types';
+import { DiagnosticSeverity, DiagnosticTag } from '@agentscript/types';
 import { describe, test, it, expect } from 'vitest';
 import { ConnectionBlock } from '../schema.js';
 import {
@@ -1044,4 +1045,123 @@ connection service_email:
 
     expect(lintCodes(source)).toEqual(['instruction-template-syntax']);
   });
+});
+
+describe('deprecated connection inputs', () => {
+  // engine.run already returns node-attached lint diagnostics, so don't merge
+  // collectDiagnostics() here (that would count each warning twice).
+  const deprecatedInputWarnings = (source: string) =>
+    new LintEngine({ passes: defaultRules() })
+      .run(parseDocument(source), testSchemaCtx)
+      .diagnostics.filter(d => d.code === 'deprecated-connection-input');
+
+  const DEPRECATED_MESSAGE =
+    'The auto_hangup input is deprecated and will be removed in a future release. Auto-Hangup is on by default, so remove it from your agent script.';
+
+  it('warns on telephony auto_hangup = True', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        auto_hangup: boolean = True
+            description: "Automatically hang up the call."
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].severity).toBe(DiagnosticSeverity.Warning);
+    expect(warnings[0].message).toBe(DEPRECATED_MESSAGE);
+    expect(warnings[0].tags).toEqual([DiagnosticTag.Deprecated]);
+    expect(warnings[0].range.start.line).toBe(3);
+  });
+
+  it('warns on telephony auto_hangup = False', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        auto_hangup: boolean = False
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].severity).toBe(DiagnosticSeverity.Warning);
+    expect(warnings[0].message).toBe(DEPRECATED_MESSAGE);
+  });
+
+  it('warns on telephony auto_hangup without a default value', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        auto_hangup: boolean
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toBe(DEPRECATED_MESSAGE);
+  });
+
+  it('matches the input name case-insensitively', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        AUTO_HANGUP: boolean = True
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('allows other telephony inputs', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        greeting: string = "hello"
+            description: "A greeting"
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(0);
+  });
+
+  it('does not flag auto_hangup on other connection types', () => {
+    const warnings = deprecatedInputWarnings(
+      `
+connection service_email:
+    label: "Email"
+    inputs:
+        auto_hangup: boolean = True
+`.trimStart()
+    );
+    expect(warnings).toHaveLength(0);
+  });
+
+  const lintDiagnostics = (source: string) =>
+    new LintEngine({ passes: defaultRules() }).run(
+      parseDocument(source),
+      testSchemaCtx
+    ).diagnostics;
+
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+    'ignores telephony input named %s (no inherited-property lookup)',
+    name => {
+      const diagnostics = lintDiagnostics(
+        `
+connection telephony:
+    label: "Telephony"
+    inputs:
+        ${name}: boolean = True
+`.trimStart()
+      );
+      expect(
+        diagnostics.filter(d => d.code === 'deprecated-connection-input')
+      ).toHaveLength(0);
+      expect(
+        diagnostics.filter(d => d.code === 'lint-pass-error')
+      ).toHaveLength(0);
+    }
+  );
 });

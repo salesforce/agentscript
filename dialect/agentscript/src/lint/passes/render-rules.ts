@@ -7,6 +7,8 @@
 
 /**
  * Validates render rule syntax on reasoning actions:
+ * - Error when a `when` block is on a reasoning action not bound to
+ *   `@actions.<name>` (e.g. `@utils.escalate`, `@connected_subagent.X`).
  * - Error when the `when` block's reference is not `@connection.<surface>`.
  * - Error when a `when @connection.X` block has no `render:` clause.
  * - Error when a `render:` clause appears outside a `when` block.
@@ -24,7 +26,7 @@
  * - Error when `render:` value is not `@response_formats.<name>` or
  *   `@connection.<X>.response_formats.<name>`.
  * - Error when a longform format ref names a different connection than the
- *   enclosing `when @connection.X:`.
+ *   enclosing `when @connection.X`.
  * - Error when a format ref names a response_format that is neither a
  *   reserved built-in name (`json`) nor declared in the enclosing
  *   connection's `response_formats:` sub-map.
@@ -33,6 +35,7 @@
  * - Error when `show_and_return:` value is not a boolean literal.
  *
  * Diagnostic codes:
+ *   when-non-action-binding (Error)
  *   render-rule-empty-when (Error)
  *   render-outside-when (Error)
  *   show-and-return-outside-render (Error)
@@ -59,8 +62,6 @@ import type {
 } from '@agentscript/language';
 import type { CstMeta } from '@agentscript/types';
 import {
-  defineRule,
-  each,
   attachDiagnostic,
   constraintValidationKey,
   lintDiagnostic,
@@ -68,13 +69,13 @@ import {
   isAstNodeLike,
   isNamedMap,
   recurseAstChildren,
+  resolveColinearAction,
   resolveNamespaceKeys,
   schemaContextKey,
   storeKey,
   RESERVED_BUILT_IN_RESPONSE_FORMATS,
 } from '@agentscript/language';
 import { DiagnosticSeverity } from '@agentscript/types';
-import { reasoningActionsKey } from './reasoning-actions.js';
 
 type StmtNode = Record<string, unknown>;
 
@@ -192,7 +193,7 @@ function rangeOf(stmt: unknown): CstMeta['range'] | undefined {
  * A normalized format reference parsed from a `render:` value.
  * `connection` is set only for the longform `@connection.X.response_formats.Y`;
  * shortform refs (`@response_formats.Y`) leave it undefined and rely on the
- * enclosing `when @connection.X:` for scope.
+ * enclosing `when @connection.X` for scope.
  */
 export interface ParsedFormatRef {
   connection: string | undefined;
@@ -219,24 +220,86 @@ export function parseFormatRef(expr: unknown): ParsedFormatRef | null {
 }
 
 export function renderRulesRule(): LintPass {
-  return defineRule({
-    id: 'render-rules',
-    description:
-      'Validates render: and show_and_return: clauses on reasoning actions',
-    deps: {
-      entry: each(reasoningActionsKey),
-      connectionFormats: connectionFormatsIndexKey,
-    },
+  return new RenderRulesPass();
+}
 
-    run({ entry, connectionFormats }) {
-      const { statements } = entry;
-      if (!statements) return;
+/**
+ * Flags `when` blocks used on a reasoning action not bound to `@actions.<name>`.
+ *
+ * `when` attaches to a specific action invocation, so it's only valid on an
+ * `@actions.<name>` binding — not `@utils.X`, `@connected_subagent.X`, etc.
+ * `render:` / `show_and_return:` only nest inside `when`, so flagging the `when`
+ * covers them too.
+ */
+function reportWhenOnNonActionBinding(
+  statements: Array<Record<string, unknown>> | undefined
+): void {
+  if (!statements) return;
+  for (const stmt of statements) {
+    if ((stmt as { __kind?: string }).__kind !== 'WhenStatement') continue;
+    // Squiggle the header line only (`when` keyword → end of subject), not the
+    // whole multi-line block, so it marks the `when` clause and not its body.
+    const stmtRange = (stmt.__cst as CstMeta | undefined)?.range;
+    const subjectRange = (stmt as { subject?: { __cst?: CstMeta } }).subject
+      ?.__cst?.range;
+    const range =
+      stmtRange && subjectRange
+        ? { start: stmtRange.start, end: subjectRange.end }
+        : stmtRange;
+    if (!range) continue;
+    attachDiagnostic(
+      stmt,
+      lintDiagnostic(
+        range,
+        "'when' is only supported on reasoning actions bound to '@actions.<name>'",
+        DiagnosticSeverity.Error,
+        'when-non-action-binding'
+      )
+    );
+  }
+}
 
-      // A non-`actions` target (e.g. a connected_subagent) can't carry render
-      // rules — the reasoning-actions pass already flags it with
-      // `when-non-action-binding`. Skip content validation here so we don't pile
-      // redundant diagnostics onto an already-rejected block.
-      if (entry.namespace !== 'actions') return;
+/**
+ * Visits every reasoning action in the document:
+ * - any block type
+ * - regardless of whether the action's signature resolves
+ */
+class RenderRulesPass implements LintPass {
+  readonly id = storeKey('render-rules');
+  readonly description =
+    'Validates render: and show_and_return: clauses on reasoning actions';
+  readonly requires = [connectionFormatsIndexKey];
+
+  private reasoningActions: AstNodeLike[] = [];
+
+  init(): void {
+    this.reasoningActions = [];
+  }
+
+  enterNode(_key: string, value: unknown, _parent: unknown): void {
+    if (isAstNodeLike(value) && value.__kind === 'ReasoningActionBlock') {
+      this.reasoningActions.push(value);
+    }
+  }
+
+  run(store: PassStore, _root: AstRoot): void {
+    const connectionFormats = store.get(connectionFormatsIndexKey);
+    if (!connectionFormats) return;
+
+    for (const ra of this.reasoningActions) {
+      const statements = ra.statements as
+        | Array<Record<string, unknown>>
+        | undefined;
+      if (!statements) continue;
+
+      // A bare reasoning action binds to the action of the same name.
+      // A non-`actions` target (e.g. `@utils.escalate`, a connected_subagent)
+      // can't carry render rules: flag its `when` blocks and skip content
+      // validation so we don't pile redundant diagnostics onto them.
+      if (ra.value && resolveColinearAction({ value: ra.value }) === null) {
+        reportWhenOnNonActionBinding(statements);
+        continue;
+      }
 
       // Track which connections already have a `when @connection.X` block
       const seenConnections = new Set<string>();
@@ -268,7 +331,7 @@ export function renderRulesRule(): LintPass {
               stmt,
               lintDiagnostic(
                 refRange,
-                "'when' block reference must be '@connection.<surface>' (e.g. '@connection.messaging')",
+                "'when' must reference '@connection.<connection>' (e.g. '@connection.messaging')",
                 DiagnosticSeverity.Error,
                 'when-non-connection-ref'
               )
@@ -291,7 +354,7 @@ export function renderRulesRule(): LintPass {
               stmt,
               lintDiagnostic(
                 refRange,
-                `Duplicate when context: '${whenConnection}'`,
+                `Duplicate 'when @connection.${whenConnection}': an action can have only one per connection`,
                 DiagnosticSeverity.Error,
                 'render-rule-duplicate-connection'
               )
@@ -312,7 +375,7 @@ export function renderRulesRule(): LintPass {
           flagUnsupportedStatement(
             child,
             what =>
-              `Invalid ${what} under 'when @connection:' — only 'render:' is allowed`,
+              `Invalid ${what} in 'when @connection.${whenConnection}': only 'render:' is allowed`,
             'render-rule-unsupported-when-statement'
           );
         }
@@ -324,7 +387,7 @@ export function renderRulesRule(): LintPass {
               stmt,
               lintDiagnostic(
                 range,
-                `'when @connection.${whenConnection}' block requires a 'render:' clause`,
+                `'when @connection.${whenConnection}' requires a 'render:' statement`,
                 DiagnosticSeverity.Error,
                 'render-rule-empty-when'
               )
@@ -338,7 +401,7 @@ export function renderRulesRule(): LintPass {
                 extra,
                 lintDiagnostic(
                   range,
-                  "Only one 'render:' clause is allowed per 'when @connection.<surface>' block",
+                  `Only one 'render:' is allowed per 'when @connection.${whenConnection}'`,
                   DiagnosticSeverity.Error,
                   'render-rule-multiple-render'
                 )
@@ -361,7 +424,7 @@ export function renderRulesRule(): LintPass {
                 render,
                 lintDiagnostic(
                   valueRange,
-                  "'render:' value must be '@response_formats.<name>' or '@connection.<surface>.response_formats.<name>'",
+                  "'render:' value must be '@response_formats.<name>' or '@connection.<connection>.response_formats.<name>'",
                   DiagnosticSeverity.Error,
                   'render-rule-invalid-format-ref'
                 )
@@ -378,7 +441,7 @@ export function renderRulesRule(): LintPass {
                   render,
                   lintDiagnostic(
                     valueRange,
-                    `Response format '${parsed.name}' is not valid for connection '${whenConnection}'`,
+                    `Inside 'when @connection.${whenConnection}', response format '${parsed.name}' must come from connection '${whenConnection}', not '${parsed.connection}'`,
                     DiagnosticSeverity.Error,
                     'render-rule-format-connection-mismatch'
                   )
@@ -398,7 +461,7 @@ export function renderRulesRule(): LintPass {
                     render,
                     lintDiagnostic(
                       valueRange,
-                      `Response format '${parsed.name}' is not valid for connection '${whenConnection}'`,
+                      `Response format '${parsed.name}' is not declared on connection '${whenConnection}'`,
                       DiagnosticSeverity.Error,
                       'render-rule-format-not-in-connection'
                     )
@@ -422,7 +485,7 @@ export function renderRulesRule(): LintPass {
             flagUnsupportedStatement(
               child,
               what =>
-                `Invalid ${what} under 'render:' — only 'with' and 'show_and_return:' are allowed`,
+                `Invalid ${what} in 'render:': only 'with' and 'show_and_return:' are allowed`,
               'render-rule-unsupported-statement'
             );
           }
@@ -438,7 +501,7 @@ export function renderRulesRule(): LintPass {
                   extra,
                   lintDiagnostic(
                     range,
-                    "Only one 'show_and_return:' clause is allowed per 'render:' body",
+                    "Only one 'show_and_return:' is allowed per 'render:'",
                     DiagnosticSeverity.Error,
                     'render-rule-multiple-show-and-return'
                   )
@@ -474,8 +537,8 @@ export function renderRulesRule(): LintPass {
           }
         }
       }
-    },
-  });
+    }
+  }
 }
 
 /**
@@ -487,7 +550,7 @@ export function renderRulesRule(): LintPass {
  * reasoning action).
  *
  * (Whether the action's target may carry render rules at all is a separate
- * concern owned by the reasoning-actions pass's `when-non-action-binding`.)
+ * concern owned by `RenderRulesPass`'s `when-non-action-binding`.)
  *
  * Diagnostic codes:
  *   render-outside-when (Error) — for RenderStatement outside reasoning action
@@ -569,20 +632,20 @@ function misplacedMessage(kind: string): { message: string; code: string } {
   if (kind === 'RenderStatement') {
     return {
       message:
-        "'render:' must appear inside a 'when @connection.<surface>' block within a reasoning action body",
+        "'render:' must appear inside 'when @connection.<connection>' within a reasoning action body",
       code: 'render-outside-when',
     };
   }
   if (kind === 'ShowAndReturnStatement') {
     return {
       message:
-        "'show_and_return:' must appear nested inside a 'render:' clause within a reasoning action body",
+        "'show_and_return:' must appear inside 'render:' within a reasoning action body",
       code: 'show-and-return-outside-render',
     };
   }
   return {
     message:
-      "'when @connection.<surface>' must appear inside a reasoning action body",
+      "'when @connection.<connection>' must appear inside a reasoning action body",
     code: 'when-connection-outside-action',
   };
 }

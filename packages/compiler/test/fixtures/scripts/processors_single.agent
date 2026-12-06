@@ -1,0 +1,20 @@
+# One processor only: groundedness, with params.
+config:
+    agent_name: "Processors_Agent"
+
+model_config:
+    model: "model://sfdc_ai__DefaultGPT4"
+
+processors:
+    output:
+        groundedness:
+            model_config:
+                model: "model://sfdc_ai__DefaultGPT4OmniMini"
+                params:
+                    temperature: 0
+
+start_agent main:
+    description: "Minimal start agent"
+    reasoning:
+        instructions: ->
+            | Respond to the user

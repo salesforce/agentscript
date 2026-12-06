@@ -54,7 +54,7 @@ import { Namespace } from '../../../constants.js';
 
 type ExprMode = 'execute' | 'run-body';
 
-function validateExpression(
+export function validateExpression(
   expr: Expression,
   mode: ExprMode,
   node: AstLike

@@ -605,7 +605,7 @@ describe('render-with use cases', () => {
         'render-with-type-mismatch'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain('item 2');
+      expect(diags[0].message).toContain('Item 2');
     });
 
     it('checks a per-element enum on a list of primitives', () => {
@@ -622,7 +622,7 @@ describe('render-with use cases', () => {
         'render-with-constraint-violation'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain('item 2');
+      expect(diags[0].message).toContain('Item 2');
     });
 
     it('checks a per-element min_length on a list of primitives', () => {
@@ -637,7 +637,7 @@ describe('render-with use cases', () => {
         'render-with-constraint-violation'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain('item 1');
+      expect(diags[0].message).toContain('Item 1');
     });
 
     it('accepts an empty list when no min_items is declared', () => {
@@ -674,7 +674,7 @@ describe('render-with use cases', () => {
         'render-with-type-mismatch'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain('item 2');
+      expect(diags[0].message).toContain('Item 2');
     });
 
     it('treats a short-form `list[object]` element as a closed empty object', () => {
@@ -832,7 +832,7 @@ describe('render-with use cases', () => {
         'render-with-type-mismatch'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain("field 'age'");
+      expect(diags[0].message).toContain("Field 'age'");
     });
 
     it('reports both missing required fields for an empty object literal in one consolidated lint', () => {
@@ -1216,7 +1216,7 @@ ${single(OBJ, w('with block = @variables.Age'))}`;
           'render-with-component-non-dict-value'
         );
         expect(diags.map(d => d.message)).toEqual([
-          "format input 'body' must explicitly bind each parameter, e.g. `with body = {param1: <value>, param2: <value>}`",
+          "Response format input 'body' must explicitly bind each parameter, e.g. 'with body = {param1: <value>, param2: <value>}'",
         ]);
       }
     );
@@ -1905,7 +1905,7 @@ topic Foo:
         'render-with-type-mismatch'
       );
       expect(diags).toHaveLength(1);
-      expect(diags[0].message).toContain("field 'version'");
+      expect(diags[0].message).toContain("Field 'version'");
     });
   });
 });
@@ -2449,7 +2449,7 @@ describe('non-displayable outputs as with-binding values', () => {
     expect(diags[0].code).toBe('render-with-non-displayable-output');
     expect(diags[0].severity).toBe(DiagnosticSeverity.Warning);
     expect(diags[0].message).toBe(
-      "Output 'hidden' is not displayable: set `is_displayable: True` on it"
+      "Output 'hidden' is not displayable: set 'is_displayable: True' on it"
     );
     expect(summary(inp('f: number'), 'with f = @outputs.hidden')).toEqual([
       'render-with-non-displayable-output @ @outputs.hidden',
@@ -2738,7 +2738,7 @@ ${topics.join('')}`.trimStart();
     expect(diags[0].code).toBe('render-with-component-unsupported-value');
     expect(diags[0].severity).toBe(DiagnosticSeverity.Error);
     expect(diags[0].message).toBe(
-      "field 'productName' of format input 'card' can only be bound to an action output (`@outputs.<field>`) or a literal"
+      "Field 'productName' of response format input 'card' can only be bound to an action output ('@outputs.<field>') or a string, number, or boolean literal"
     );
   });
 
@@ -2817,7 +2817,7 @@ ${topics.join('')}`.trimStart();
       [
         'render-with-component-non-dict-value',
         DiagnosticSeverity.Error,
-        "format input 'card' must explicitly bind each parameter, e.g. `with card = {param1: <value>, param2: <value>}`",
+        "Response format input 'card' must explicitly bind each parameter, e.g. 'with card = {param1: <value>, param2: <value>}'",
       ],
     ]);
   });
@@ -2868,7 +2868,7 @@ ${topics.join('')}`.trimStart();
     expect(diags.map(d => [d.code, d.message])).toEqual([
       [
         'render-with-nested-missing-required-field',
-        "format input 'card' is missing a binding for required field 'price'",
+        "Response format input 'card' is missing a binding for required field 'price'",
       ],
     ]);
   });
@@ -2928,7 +2928,7 @@ ${topics.join('')}`.trimStart();
         Array(2).fill([
           DUPLICATE,
           DiagnosticSeverity.Error,
-          "'GetProduct' can only have one customer_web_client render rule per subagent",
+          "Action 'GetProduct' can only have one 'when @connection.customer_web_client' per subagent",
         ])
       );
       expect(renderWithSummary(source)).toEqual(

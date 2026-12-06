@@ -644,3 +644,46 @@ subagent intake:
     expect(codes(source, CODE)).toHaveLength(0);
   });
 });
+
+// A workflow `ask_for` always runs its node, and the runtime treats `""` as not
+// collected, so neither rule applies in a workflow.
+describe('ask for in a workflow', () => {
+  it('does not warn in a steps procedure or a named step', () => {
+    const source = `variables:
+  street: mutable string = ""
+  city: mutable string
+workflow intake:
+  description: "Gather an address."
+  steps: ->
+    set @variables.city = ""
+    ask for @variables.street, @variables.city
+      instructions: "What is your address?"
+    if @variables.city == "":
+      ask for @variables.city
+        instructions: "Which city are you in?"
+  step confirm: ->
+    ask for @variables.street
+      instructions: "Confirm your street."
+`;
+    expect(codes(source, 'collect-target-already-set')).toHaveLength(0);
+    expect(codes(source, 'collect-condition-contradicts')).toHaveLength(0);
+  });
+
+  it('still warns in a subagent after a workflow', () => {
+    const source = `variables:
+  city: mutable string = ""
+workflow intake:
+  description: "Gather a city."
+  steps: ->
+    ask for @variables.city
+      instructions: "Which city are you in?"
+subagent gather:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      ask for @variables.city
+        instructions: "Which city are you in?"
+`;
+    expect(codes(source, 'collect-target-already-set')).toHaveLength(1);
+  });
+});

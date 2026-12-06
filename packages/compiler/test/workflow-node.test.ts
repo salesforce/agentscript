@@ -122,6 +122,42 @@ describe('workflow node compilation', () => {
     });
   });
 
+  it('compiles a multi-variable ask for into one ask_for with every llm_input', () => {
+    const { errors, workflow } = compileWorkflow(`
+    step collect: ->
+        ask for @variables.order_id, @variables.is_vip
+            instructions: "Ask for the order id and whether the user is VIP."
+`);
+    expect(errors).toEqual([]);
+    expect(workflow?.steps[0].directives).toEqual([
+      {
+        type: 'ask_for',
+        llm_inputs: ['order_id', 'is_vip'],
+        instructions: 'Ask for the order id and whether the user is VIP.',
+        developer_name: 'flow_collect_ask_for_01',
+      },
+    ]);
+  });
+
+  it('rejects an immutable variable anywhere in a multi-variable ask for', () => {
+    const { errors, codes } = compileWorkflow(`
+    step collect: ->
+        ask for @variables.order_id, @variables.session_id
+            instructions: "Ask."
+`);
+    expect(codes).toContain('workflow-ask-for-immutable-target');
+    expect(errors.join('\n')).toContain("'session_id' is not one");
+  });
+
+  it('rejects a variable repeated in one ask for', () => {
+    const { codes } = compileWorkflow(`
+    step collect: ->
+        ask for @variables.order_id, @variables.order_id
+            instructions: "Ask."
+`);
+    expect(codes).toContain('workflow-ask-for-duplicate-target');
+  });
+
   it('compiles named steps in source order with identity fields', () => {
     const { errors, workflow } = compileWorkflow(`
     description: "A flow"

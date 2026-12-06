@@ -703,12 +703,6 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       description:
         'A reasoning action has no target reference (e.g. @actions.Name, @utils.transition, @utils.setVariables).',
     },
-    {
-      code: 'when-non-action-binding',
-      severity: 'error',
-      description:
-        "A 'when' block appears on a reasoning action not bound to '@actions.<name>'.",
-    },
   ],
   'connection-formats-index': [
     {
@@ -805,52 +799,56 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
         "A 'run' or 'transition to' clause (including one nested in an 'if') is chained onto @utils.setVariables; it is ignored at runtime.",
     },
   ],
+  'handoff-output-set': [
+    {
+      code: 'handoff-set-reads-outputs',
+      severity: 'error',
+      description:
+        "A set that reads @outputs on a transition to @connected_subagent is not applied. Move it to the connected agent's after_response.",
+    },
+  ],
   'render-rules': [
     {
-      code: 'render-outside-when',
+      code: 'when-non-action-binding',
       severity: 'error',
       description:
-        "A 'render:' clause appears outside a 'when @connection.<surface>' block.",
-    },
-    {
-      code: 'show-and-return-outside-render',
-      severity: 'error',
-      description:
-        "A 'show_and_return:' clause appears outside a 'render:' body.",
+        "A 'when' statement appears on a reasoning action not bound to '@actions.<name>'.",
     },
     {
       code: 'when-non-connection-ref',
       severity: 'error',
-      description: "A 'when' block's reference is not '@connection.<surface>'.",
+      description:
+        "A 'when' statement's reference is not '@connection.<connection>'.",
     },
     {
       code: 'render-rule-duplicate-connection',
       severity: 'error',
       description:
-        "Two 'when @connection.X' blocks under the same action target the same connection.",
+        "Two 'when @connection.<connection>' statements under the same action target the same connection.",
     },
     {
       code: 'render-rule-multiple-render',
       severity: 'error',
       description:
-        "A 'when @connection.X' block has more than one 'render:' clause.",
+        "A 'when @connection.<connection>' statement has more than one 'render:' statement.",
     },
     {
       code: 'render-rule-empty-when',
       severity: 'error',
-      description: "A 'when @connection.X' block has no 'render:' clause.",
+      description:
+        "A 'when @connection.<connection>' statement has no 'render:' statement.",
     },
     {
       code: 'render-rule-invalid-format-ref',
       severity: 'error',
       description:
-        "A 'render:' value is not '@response_formats.<name>' or '@connection.<surface>.response_formats.<name>'.",
+        "A 'render:' value is not '@response_formats.<name>' or '@connection.<connection>.response_formats.<name>'.",
     },
     {
       code: 'render-rule-format-connection-mismatch',
       severity: 'error',
       description:
-        "A longform format reference in 'render:' names a different connection than the enclosing 'when @connection.X:'.",
+        "A longform format reference in 'render:' names a different connection than the enclosing 'when @connection.<connection>'.",
     },
     {
       code: 'render-rule-format-not-in-connection',
@@ -862,7 +860,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'render-rule-multiple-show-and-return',
       severity: 'error',
       description:
-        "A 'render:' body has more than one 'show_and_return:' clause.",
+        "A 'render:' body has more than one 'show_and_return:' statement.",
     },
     {
       code: 'render-rule-show-and-return-not-bool',
@@ -873,13 +871,13 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'render-rule-unsupported-statement',
       severity: 'error',
       description:
-        "A 'render:' body contains a statement other than 'with' bindings and 'show_and_return:'.",
+        "A 'render:' body contains a statement other than 'with' clauses and 'show_and_return:'.",
     },
     {
       code: 'render-rule-unsupported-when-statement',
       severity: 'error',
       description:
-        "A 'when @connection' body contains a statement other than 'render:'.",
+        "A 'when @connection.<connection>' body contains a statement other than 'render:'.",
     },
   ],
   'render-with-bindings': [
@@ -965,7 +963,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'render-with-component-unsupported-value',
       severity: 'error',
       description:
-        "A render 'with' binding binds a lightning web component parameter to something other than an action output (`@outputs.X`) or a string, number, or boolean literal.",
+        "A render 'with' binding binds a Lightning web component parameter to something other than an action output ('@outputs.<field>') or a string, number, or boolean literal.",
     },
     {
       code: 'render-with-component-non-dict-value',
@@ -977,7 +975,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'render-with-duplicate-render-rule',
       severity: 'error',
       description:
-        'An action definition has more than one customer_web_client render rule in a subagent; it can have only one renderer.',
+        "An action definition has more than one 'when @connection.customer_web_client' statement in a subagent; it can have only one renderer.",
     },
   ],
   'render-rule-scope': [
@@ -997,7 +995,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'when-connection-outside-action',
       severity: 'error',
       description:
-        "A 'when @connection.<surface>' statement appears outside a reasoning action body.",
+        "A 'when @connection.<connection>' statement appears outside a reasoning action body.",
     },
   ],
   'instruction-template-syntax': [
@@ -1036,6 +1034,14 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
         "A stored skill's 'target' is malformed or does not use the skill:// scheme.",
     },
   ],
+  'invalid-memory-prompt-target': [
+    {
+      code: 'invalid-memory-prompt-target',
+      severity: 'error',
+      description:
+        'A memory prompt reference (context.memory.semantic.prompts.curate.target / .reconcile.target) is malformed or uses an unsupported scheme (currently only prompt://).',
+    },
+  ],
   'hyperclassifier-topics': [],
   'hyperclassifier-constraints': [
     {
@@ -1055,6 +1061,40 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       severity: 'error',
       description:
         "A hyperclassifier/router topic defines 'after_reasoning', which is not allowed for that model.",
+    },
+  ],
+  'a2ui-validation': [
+    {
+      code: 'a2ui-unknown-binding',
+      severity: 'warning',
+      description:
+        'An a2ui { "path": ... } binding does not match a declared input (or, inside a template, a field of the list item).',
+    },
+    {
+      code: 'a2ui-template-path-not-list',
+      severity: 'warning',
+      description:
+        "An a2ui template 'children.path' refers to an input that is not a list.",
+    },
+  ],
+  'connection-capabilities': [
+    {
+      code: 'a2ui-multiple-enabled-connections',
+      severity: 'error',
+      description:
+        "More than one connection sets 'a2ui_enabled: True'; at most one connection per agent can enable A2UI.",
+    },
+    {
+      code: 'a2ui-enabled-format-target',
+      severity: 'error',
+      description:
+        "A response format declares a 'target' in a connection that sets 'a2ui_enabled: True'; A2UI-enabled connections do not support targets.",
+    },
+    {
+      code: 'a2ui-not-enabled',
+      severity: 'warning',
+      description:
+        "A response format has an 'a2ui' layout, but its connection does not set 'a2ui_enabled: True' under 'capabilities'.",
     },
   ],
   'connection-validation': [
@@ -1110,6 +1150,12 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'connection-input-invalid-property',
       severity: 'error',
       description: 'A connection input declares an unsupported property.',
+    },
+    {
+      code: 'deprecated-connection-input',
+      severity: 'warning',
+      description:
+        "A connection declares a deprecated input for its connection type (e.g. 'auto_hangup' on telephony). The input still compiles, so existing agents keep working; remove it from the script.",
     },
     {
       code: 'response-action-invalid-reference',
@@ -1281,6 +1327,26 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       severity: 'error',
       description:
         'A connected agent input is bound to a variable that is neither linked nor mutable.',
+    },
+  ],
+  'connected-agent-output-type-check': [
+    {
+      code: 'type-mismatch',
+      severity: 'warning',
+      description:
+        'An after_response set assigns an @outputs value to a variable whose type does not match that output.',
+    },
+    {
+      code: 'connected-agent-output-missing-type',
+      severity: 'error',
+      description:
+        "An outputs entry's type is not a type name (for example a quoted string or a number).",
+    },
+    {
+      code: 'connected-agent-output-unsupported-type',
+      severity: 'error',
+      description:
+        'An outputs entry uses a type the compiler does not emit, such as integer, long, or time.',
     },
   ],
   'connected-agent-target': [
@@ -1464,7 +1530,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'deprecated-additional-parameter',
       severity: 'warning',
       description:
-        'A deprecated additional_parameter__ field is declared; use the corresponding config.runtime.* field instead.',
+        'A deprecated additional_parameter__ field is declared; use its config.runtime.* or processors.* replacement instead.',
     },
     {
       code: 'experimental-additional-parameter',
@@ -1514,7 +1580,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'empty-block',
       severity: 'error',
       description:
-        "A top-level block (system, variables, model_config, knowledge, connection, modality, access, context) or a 'modality' entry has no authored content.",
+        "A top-level block (system, variables, model_config, knowledge, connection, modality, access, context, processors), a 'modality' entry, or a 'processors' section or processor has no authored content.",
     },
   ],
   'recommended-prompts-validation': [
@@ -1537,7 +1603,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
     {
       code: 'recommended-prompts-length',
       severity: 'error',
-      description: 'A starter prompt is not between 1 and 50 characters.',
+      description: 'A starter prompt is not between 1 and 100 characters.',
     },
     {
       code: 'recommended-prompts-type',
@@ -1558,6 +1624,14 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'live-experimental',
       severity: 'warning',
       description: 'A live block is used; the live block is experimental.',
+    },
+  ],
+  'processors-default-params': [
+    {
+      code: 'processors-default-params',
+      severity: 'error',
+      description:
+        "processors.model_config sets params; processors do not inherit them, so params must be set on each processor's own model_config.",
     },
   ],
   'workflow-self-transition': [

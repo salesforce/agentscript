@@ -319,6 +319,7 @@ export const FIXTURES: string[] = [
   // Connection fixtures
   'connection_with_unified_email.agent',
   'connection_lightning_web_component.agent',
+  'connection_a2ui.agent',
   // Collect (gather one field at a time) fixtures
   'collect_patient_intake.agent',
   // Collect inside if (branching + branch convergence)
@@ -344,6 +345,10 @@ export const FIXTURES: string[] = [
   // as OUTCOME_BASED; the deprecated OUTCOME_BASED alias compiles identically.
   'resolution_based_billing.agent',
   'outcome_based_billing.agent',
+  // Processors: model settings for built-in LLM steps compile to
+  // agent_version.processors.
+  'processors_default_only.agent',
+  'processors_single.agent',
   // Large synthetic fixture for perf-guard corpus stress testing.
   'large_script_perf_test_01.agent',
   // Medium synthetic fixture for perf-guard corpus stress testing.
@@ -359,6 +364,9 @@ export const FIXTURES: string[] = [
   // Workflow `do` directives: one per `|` line, `{!@actions.X}` tools,
   // and a line inside an `if` body.
   'workflow_do.agent',
+  // Workflow `ask for` with several variables: one `ask_for` directive whose
+  // `llm_inputs` lists every variable in source order.
+  'workflow_ask_for_multi_variable.agent',
   // Condition-slot inlining (optimization 4b) — compiled with the opt-in
   // `inlineConditionSlots` option; see FIXTURE_COMPILE_OPTIONS.
   'inline_condition_slots_basic.agent',

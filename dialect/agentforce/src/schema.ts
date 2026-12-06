@@ -57,6 +57,8 @@ import {
   customSubagentFields,
 } from '@agentscript/agentscript-dialect';
 
+import { A2UIBlock } from './a2ui.js';
+import { ConnectionCapabilitiesBlock } from './connection-capabilities.js';
 import {
   COMMERCE_SHOPPER_SCHEMA,
   commerceShopperVariantFields,
@@ -159,6 +161,57 @@ export const ModelConfigBlock = Block('ModelConfigBlock', {
   ),
 }).describe('Model selection and parameter configuration.');
 
+// Processors only pick models. Whether a processor runs is decided elsewhere
+// (e.g. config.runtime.groundedness), so there is no `enabled` field here.
+// Clone before `.describe()`: it mutates the shared block in place, so the last
+// call would otherwise win for every processor and every model_config.
+const ProcessorBlock = Block('ProcessorBlock', {
+  model_config: ModelConfigBlock.clone().describe(
+    'Model for this processor. Overrides processors.model_config.'
+  ),
+}).describe('Settings for one processor.');
+
+const InputProcessorsBlock = Block('InputProcessorsBlock', {
+  short_circuit: ProcessorBlock.clone().describe(
+    'Answers simple messages directly, before the reasoning loop.'
+  ),
+  concurrency_judge: ProcessorBlock.clone().describe(
+    'Decides how to handle a new message that arrives while the agent is still responding.'
+  ),
+}).describe("Processors that handle the user's message before reasoning.");
+
+const OutputProcessorsBlock = Block('OutputProcessorsBlock', {
+  groundedness: ProcessorBlock.clone().describe(
+    "Checks that the agent's response is grounded in its sources. Runs only when config.runtime.groundedness allows it."
+  ),
+  progress_indicators: ProcessorBlock.clone().describe(
+    'Writes the progress messages shown while the agent works.'
+  ),
+}).describe("Processors that check or accompany the agent's response.");
+
+// Only the model is shared: params don't inherit, so the runtime ignores them
+// here. `params` stays in the schema so the processors-default-params lint can
+// point authors to the step instead of reporting a bare unknown field.
+const ProcessorsDefaultModelConfigBlock = Block(
+  'ProcessorsDefaultModelConfigBlock',
+  {
+    model: StringValue.describe('Model identifier URI (e.g., "model://...")'),
+    params: ModelConfigParamsBlock.clone().describe(
+      "Not allowed here: processors do not inherit params. Set params on each processor's own model_config."
+    ),
+  }
+);
+
+export const ProcessorsBlock = Block('ProcessorsBlock', {
+  model_config: ProcessorsDefaultModelConfigBlock.describe(
+    "Default model for every processor, and for internal LLM steps not listed under input or output (for example translating messages, action simulation). Does not apply to the reasoning loop (which uses the top-level model_config), prompt-template actions (the template picks the model), skill ranking, or topic classification. Set only model here; params are not allowed. Set params on each processor's own model_config."
+  ),
+  input: InputProcessorsBlock,
+  output: OutputProcessorsBlock,
+}).describe(
+  "Model settings for the agent's internal LLM steps. Each processor uses its own model_config, else processors.model_config, else the runtime's default."
+);
+
 const LiveParamsBlock = Block(
   'LiveParamsBlock',
   {},
@@ -176,9 +229,45 @@ export const LiveBlock = Block('LiveBlock', {
   ),
 }).describe('Agentforce Live layer configuration.');
 
+const ContextMemoryPromptBlock = Block('ContextMemoryPromptBlock', {
+  // `target` is a reference string in `type://name` form (e.g.
+  // prompt://My_Prompt), mirroring an action's `target` — the same `prompt://`
+  // scheme used to reference a prompt template from an action. The
+  // supported-scheme allow-list is enforced by the memoryPromptTargetSchemeRule
+  // lint pass, not a schema pattern, so new reference types are a one-line
+  // addition there with no schema change.
+  target: StringValue.describe(
+    'Specifies the type and API name of the prompt template to use.'
+  ).required(),
+}).describe(
+  'Override for a single semantic memory prompt. Carries the prompt template target to use in place of the shared default for this operation.'
+);
+
+const ContextMemoryPromptsBlock = Block('ContextMemoryPromptsBlock', {
+  curate: ContextMemoryPromptBlock.describe(
+    'Specifies the prompt template to override the default prompt used for user memory curation.'
+  ),
+  reconcile: ContextMemoryPromptBlock.describe(
+    'Specifies the prompt template to override the default prompt used for user memory reconciliation.'
+  ),
+}).describe(
+  'Optional overrides for prompts used in semantic memory operations. Unspecified prompts use the shared defaults.'
+);
+
+const ContextMemorySemanticBlock = Block('ContextMemorySemanticBlock', {
+  prompts: ContextMemoryPromptsBlock.describe(
+    'Optional overrides for prompts used in semantic memory operations. Unspecified prompts use the shared defaults.'
+  ),
+}).describe(
+  'Optional overrides for semantic memory configuration. Unspecified settings use their default values.'
+);
+
 const ContextMemoryBlock = Block('ContextMemoryBlock', {
   enabled: BooleanValue.describe(
     "Indicates whether the agent can use memories from the end user's conversation."
+  ),
+  semantic: ContextMemorySemanticBlock.describe(
+    'Optional overrides for semantic memory configuration. Unspecified settings use their default values.'
   ),
 }).describe('Memory configuration for the agent.');
 
@@ -277,7 +366,7 @@ export const RecommendedPromptsBlock = Block('RecommendedPromptsBlock', {
     'Whether welcome screen recommendations are enabled for the agent.'
   ),
   starter_prompts: ExpressionSequence().describe(
-    'Up to 20 starter prompt strings, each between 1 and 50 characters. Only allowed when welcome_screen is True. Min 3 entries.'
+    'Up to 20 starter prompt strings, each between 1 and 100 characters. Only allowed when welcome_screen is True. Min 3 entries.'
   ),
 }).describe(
   'Recommended prompts configuration. Only supported for AgentforceEmployeeAgent.'
@@ -868,6 +957,9 @@ export const ResponseFormatBlock = NamedBlock(
     inputs: ResponseFormatInputsBlock.clone().describe(
       'Structured input schema for this response format.'
     ),
+    a2ui: A2UIBlock.describe(
+      'A2UI layout for rendering this response format on A2UI-capable clients.'
+    ),
   },
   {
     symbol: { kind: SymbolKind.Method },
@@ -954,6 +1046,9 @@ export const ConnectionBlock = NamedBlock(
     response_formats: ResponseFormatsBlock.describe(
       'Response format definitions for this connection.'
     ),
+    capabilities: ConnectionCapabilitiesBlock.describe(
+      'Client capabilities supported by this connection.'
+    ),
     adaptive_response_allowed: BooleanValue.describe(
       'Whether adaptive responses are allowed for this connection.'
     ),
@@ -1029,6 +1124,15 @@ export const AgentforceSchema = {
     params:
         temperature: 0.7
         max_tokens: 2000`
+  ),
+  processors: ProcessorsBlock.example(
+    `processors:
+    model_config:
+        model: "model://sfdc_ai__DefaultGPT4OmniMini"
+    output:
+        groundedness:
+            model_config:
+                model: "model://sfdc_ai__DefaultGPT4"`
   ),
   knowledge: KnowledgeBlock,
   connection: ConnectionsBlock,

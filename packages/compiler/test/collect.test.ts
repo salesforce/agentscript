@@ -1207,3 +1207,49 @@ describe('collect beta-services legal notice', () => {
     });
   });
 });
+
+// A multi-variable `ask for` is only supported in a workflow step. In a
+// subagent's reasoning.instructions it is rejected rather than lowered.
+describe('multi-variable ask for in a subagent', () => {
+  const source = `
+config:
+    agent_name: "CollectBot"
+    agent_type: "AgentforceServiceAgent"
+    default_agent_user: "test@example.com"
+
+variables:
+    patient_address_line1: mutable string
+    patient_city: mutable string
+
+start_agent router:
+    description: "Router"
+    reasoning:
+        instructions: ->
+            | Route the user.
+        actions:
+            go_to_intake: @utils.transition to @subagent.intake
+                description: "Go to intake."
+
+subagent intake:
+    description: "Gather the address."
+    reasoning:
+        instructions: ->
+            ask for @variables.patient_address_line1, @variables.patient_city
+                instructions: "Take the street address and city together."
+`;
+
+  it('reports one error at the second variable', () => {
+    const { diagnostics } = compile(parseSource(source));
+    const errors = diagnostics.filter(
+      d => d.code === 'collect-multiple-targets-not-supported'
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(errors[0].message).toBe(
+      "'ask for' with more than one variable is only supported in a workflow step."
+    );
+    // The second target follows 12 spaces of indent, `ask for ` and
+    // `@variables.patient_address_line1, `.
+    expect(errors[0].range?.start).toEqual({ line: 23, character: 54 });
+  });
+});

@@ -31,20 +31,7 @@ import {
   isNamedMap,
 } from '@agentscript/language';
 import { DiagnosticSeverity } from '@agentscript/types';
-import { getBlockRange } from '../utils.js';
-
-function extractBooleanValue(value: unknown): boolean | undefined {
-  if (typeof value === 'boolean') return value;
-  if (value == null || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  if (
-    (record.__kind === 'BooleanValue' || record.__kind === 'BooleanLiteral') &&
-    typeof record.value === 'boolean'
-  ) {
-    return record.value;
-  }
-  return undefined;
-}
+import { extractBooleanValue, getBlockRange } from '../utils.js';
 
 const OVERRIDDEN_FIELDS = [
   'default_locale',

@@ -27,6 +27,10 @@
  *
  * One pass emits both codes. Both are Warning severity and keep the internal
  * `collect-*` code spelling.
+ *
+ * Workflow procedures are skipped. A workflow `ask_for` is a separate node that
+ * always runs, and `""` is treated as as not yet collected, so neither
+ * rule holds there.
  */
 
 import type {
@@ -325,14 +329,25 @@ class AskForPass implements LintPass {
   readonly requires = [typeMapKey];
 
   private procedures: AstNodeLike[] = [];
+  private workflowDepth = 0;
 
   init(): void {
     this.procedures = [];
+    this.workflowDepth = 0;
   }
 
   enterNode(_key: string, value: unknown): void {
-    if (isAstNodeLike(value) && value.__kind === 'ProcedureValue') {
+    if (!isAstNodeLike(value)) return;
+    if (value.__kind === 'WorkflowProcedureBlock') {
+      this.workflowDepth++;
+    } else if (value.__kind === 'ProcedureValue' && this.workflowDepth === 0) {
       this.procedures.push(value);
+    }
+  }
+
+  exitNode(_key: string, value: unknown): void {
+    if (isAstNodeLike(value) && value.__kind === 'WorkflowProcedureBlock') {
+      this.workflowDepth--;
     }
   }
 

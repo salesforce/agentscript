@@ -2372,7 +2372,7 @@ connection messaging:
       d => d.code === 'connection-field-not-used'
     );
     expect(warnings).toHaveLength(1);
-    expect(warnings[0].message).toContain('Messaging');
+    expect(warnings[0].message).toContain("Connection 'messaging'");
     expect(warnings[0].message).toContain('inputs');
     expect(warnings[0].severity).toBe(DiagnosticSeverity.Warning);
   });
@@ -2388,7 +2388,7 @@ connection whatsapp_business:
       d => d.code === 'connection-field-not-used'
     );
     expect(warnings).toHaveLength(1);
-    expect(warnings[0].message).toContain('WhatsApp Business');
+    expect(warnings[0].message).toContain("Connection 'whatsapp_business'");
     expect(warnings[0].message).toContain('inputs');
     expect(warnings[0].severity).toBe(DiagnosticSeverity.Warning);
   });
@@ -2404,7 +2404,7 @@ connection customer_web_client:
       d => d.code === 'connection-field-not-used'
     );
     expect(warnings).toHaveLength(1);
-    expect(warnings[0].message).toContain('Customer Web Client');
+    expect(warnings[0].message).toContain("Connection 'customer_web_client'");
     expect(warnings[0].message).toContain('inputs');
     expect(warnings[0].severity).toBe(DiagnosticSeverity.Warning);
   });
@@ -3575,6 +3575,7 @@ describe('empty top-level block (empty-block rule)', () => {
     'connection',
     'access',
     'context',
+    'processors',
   ];
 
   for (const block of EMPTY_BLOCKS) {
@@ -3624,6 +3625,101 @@ start_agent main:
 `);
     const empties = diagnostics.filter(d => d.code === 'empty-block');
     expect(empties).toHaveLength(0);
+  });
+});
+
+describe('empty processors sections (empty-block rule)', () => {
+  const emptyBlockLabels = (...lines: string[]) =>
+    runSecurityLint(['processors:', ...lines.map(l => `    ${l}`)].join('\n'))
+      .filter(d => d.code === 'empty-block')
+      .map(d => d.message.match(/'([^']+)'/)?.[1]);
+
+  it.each(['input', 'output'])('reports an empty %s section', section => {
+    expect(emptyBlockLabels(`${section}:`)).toEqual([`processors.${section}`]);
+  });
+
+  it('reports an empty processor', () => {
+    expect(emptyBlockLabels('output:', '    groundedness:')).toEqual([
+      'processors.output.groundedness',
+    ]);
+  });
+
+  it('does not report populated sections', () => {
+    expect(
+      emptyBlockLabels(
+        'input:',
+        '    short_circuit:',
+        '        model_config:',
+        '            model: "model://short"',
+        'output:',
+        '    groundedness:',
+        '        model_config:',
+        '            model: "model://ground"'
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('processors-default-params rule', () => {
+  const source = (...lines: string[]) =>
+    ['processors:', ...lines.map(l => `    ${l}`)].join('\n');
+  const paramsErrors = (src: string) =>
+    runSecurityLint(src).filter(d => d.code === 'processors-default-params');
+
+  it('rejects params on processors.model_config', () => {
+    const src = source(
+      'model_config:',
+      '    model: "model://default"',
+      '    params:',
+      '        temperature: 0.2'
+    );
+    const errors = paramsErrors(src);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(errors[0].message).toContain(
+      'not allowed on processors.model_config'
+    );
+    expect(errors[0].message).toContain('on each step');
+    expect(src.split('\n')[errors[0].range.start.line]).toContain('params:');
+  });
+
+  it.each([
+    {
+      name: 'params-only model_config',
+      lines: ['model_config:', '    params:', '        temperature: 0.2'],
+    },
+    {
+      name: 'inline params',
+      lines: [
+        'model_config:',
+        '    model: "model://default"',
+        '    params: { temperature: 0.2 }',
+      ],
+    },
+  ])('rejects $name', ({ lines }) => {
+    expect(paramsErrors(source(...lines))).toHaveLength(1);
+  });
+
+  it('allows params on a step', () => {
+    expect(
+      paramsErrors(
+        source(
+          'model_config:',
+          '    model: "model://default"',
+          'output:',
+          '    groundedness:',
+          '        model_config:',
+          '            params:',
+          '                temperature: 0.05'
+        )
+      )
+    ).toEqual([]);
+  });
+
+  it('allows a model-only processors.model_config', () => {
+    expect(
+      paramsErrors(source('model_config:', '    model: "model://default"'))
+    ).toEqual([]);
   });
 });
 
@@ -4650,7 +4746,7 @@ start_agent main:
     expect(settingsErrors).toHaveLength(0);
   });
 
-  it('flags language_settings keys for agent additional_locales when no voice language block exists', () => {
+  it('accepts language_settings keys for agent additional_locales when no voice language block exists', () => {
     const diagnostics = runSecurityLint(`
 language:
   default_locale: "en_US"
@@ -4677,8 +4773,8 @@ start_agent main:
     const settingsErrors = diagnostics.filter(
       d => d.code === 'voice-language-settings-not-declared'
     );
-    // Fallback resolves only to default_locale (en_US).
-    expect(settingsErrors).toHaveLength(2);
+    // Fallback resolves to default_locale plus additional_locales.
+    expect(settingsErrors).toHaveLength(0);
   });
 
   it('flags language_settings keys not in agent or voice languages', () => {
@@ -4797,7 +4893,7 @@ start_agent main:
     expect(settingsErrors[0].message).toContain("'es'");
   });
 
-  it('allows a voice default_locale outside the text locales under all_additional_locales and ignores additional_locales', () => {
+  it('errors on a voice default_locale outside the text locales under voice all_additional_locales and ignores voice additional_locales', () => {
     const diagnostics = runSecurityLint(`
 language:
   default_locale: "en_US"
@@ -4818,12 +4914,71 @@ start_agent main:
   description: "Main"
 `);
 
-    // The compiler keeps any supported voice default (index 0) and validates the
-    // code itself; additional_locales is ignored. Neither is a declared-subset error.
+    // The voice default is still checked against the declared text locales; the voice
+    // block's own additional_locales is ignored by the compiler, so 'fr' is not flagged.
     const voiceLangErrors = diagnostics.filter(
       d => d.code === 'voice-language-not-declared'
     );
-    expect(voiceLangErrors).toHaveLength(0);
+    expect(voiceLangErrors).toHaveLength(1);
+    expect(voiceLangErrors[0].message).toContain("'de'");
+  });
+
+  it('errors on a voice default_locale not declared in the language block when voice all_additional_locales is True and the agent sets all_additional_locales False', () => {
+    const diagnostics = runSecurityLint(`
+language:
+  default_locale: "en_AU"
+  additional_locales:
+    - "es"
+    - "en_US"
+    - "es_MX"
+    - "ja"
+    - "fr"
+  all_additional_locales: False
+
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  language:
+    default_locale: "it"
+    all_additional_locales: True
+
+start_agent main:
+  description: "Main"
+`);
+
+    const voiceLangErrors = diagnostics.filter(
+      d => d.code === 'voice-language-not-declared'
+    );
+    expect(voiceLangErrors).toHaveLength(1);
+    expect(voiceLangErrors[0].message).toBe(
+      "Voice language 'it' is not declared in the language block. Add it to 'default_locale' or 'additional_locales'."
+    );
+  });
+
+  it('accepts a declared voice default_locale under voice all_additional_locales when the agent sets all_additional_locales False', () => {
+    const diagnostics = runSecurityLint(`
+language:
+  default_locale: "en_AU"
+  additional_locales:
+    - "es"
+  all_additional_locales: False
+
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  language:
+    default_locale: "es"
+    all_additional_locales: True
+
+start_agent main:
+  description: "Main"
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'voice-language-not-declared')
+    ).toHaveLength(0);
   });
 
   it('accepts a language_settings key for the voice default_locale under all_additional_locales', () => {

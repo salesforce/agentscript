@@ -91,9 +91,14 @@ export const AFConfigBlock = Block('AFConfigBlock', {
   default_llm: ReferenceValue.describe(
     'Default LLM (@llm.<name>) used at compile time for orchestration, reasoning, and generate nodes that omit an explicit llm field. The linter reports an error if this is omitted while any such node also omits llm.'
   ).allowedNamespaces([Namespace.LLM]),
-  parallel_tool_execution: BooleanValue.describe(
-    'When True, the runtime may execute multiple tool calls in parallel. Defaults to False.'
+  parallel_action_execution: BooleanValue.describe(
+    'When True, the runtime may execute multiple actions in parallel. Defaults to False.'
   ),
+  parallel_tool_execution: BooleanValue.describe(
+    'Deprecated alias of parallel_action_execution. When True, the runtime may execute multiple actions in parallel. Defaults to False.'
+  ).deprecated('Use parallel_action_execution.', {
+    replacement: 'parallel_action_execution',
+  }),
 })
   .describe('Agent-level configuration.')
   .example(
@@ -439,9 +444,14 @@ export const NodeReasoningSectionBlock = AgentScriptReasoningBlock.pick([
     task_timeout_secs: NumberValue.describe(
       'Timeout in seconds for total node execution.'
     ),
-    parallel_tool_execution: ExpressionValue.describe(
-      'Per-node override for parallel tool execution. Accepts True/False or a runtime expression (e.g. @variables.user_tier == "gold").'
+    parallel_action_execution: ExpressionValue.describe(
+      'Per-node override for parallel action execution. Accepts True/False or a runtime expression (e.g. @variables.user_tier == "gold").'
     ),
+    parallel_tool_execution: ExpressionValue.describe(
+      'Deprecated alias of parallel_action_execution. Per-node override for parallel action execution. Accepts True/False or a runtime expression (e.g. @variables.user_tier == "gold").'
+    ).deprecated('Use parallel_action_execution.', {
+      replacement: 'parallel_action_execution',
+    }),
   })
   .describe('Node reasoning section.');
 
@@ -532,6 +542,37 @@ export const ExecutorBlock = NamedBlock(
   }
 ).describe(
   'Executor node for deterministic tool invocations and variable setting.'
+);
+
+export const HandoffBlock = NamedBlock(
+  'HandoffBlock',
+  {
+    target: ReferenceValue.describe(
+      'Exact reference to a declared a2a:send_message action.'
+    )
+      .allowedNamespaces([Namespace.Actions])
+      .resolvedType('invocationTarget')
+      .required(),
+    message: ExpressionValue.describe(
+      'Structured A2A Message dictionary; string shorthand is not supported.'
+    ).required(),
+    http_headers: ExpressionValue.describe(
+      'HTTP header overrides evaluated before each send, including continuation.'
+    ),
+    description: StringValue.describe('Description of what this node does.'),
+    label: StringValue.describe(
+      'Human-readable display name.'
+    ).displayLabelField(),
+    on_exit: ProcedureValue.describe(
+      'Procedure executed after a non-interrupted result.'
+    ).transitionContainer(),
+  },
+  {
+    capabilities: ['transitionTarget'],
+    symbol: { kind: SymbolKind.Namespace },
+  }
+).describe(
+  'Handoff node for single-tool A2A invocations with HITL pause/resume.'
 );
 
 // ── Switch ──────────────────────────────────────────────────────────
@@ -672,6 +713,7 @@ export const AgentFabricSchema = {
   subagent: NamedCollectionBlock(SubagentBlock),
   generator: NamedCollectionBlock(GeneratorBlock),
   executor: NamedCollectionBlock(ExecutorBlock),
+  handoff: NamedCollectionBlock(HandoffBlock),
   router: NamedCollectionBlock(RouterBlock),
   echo: NamedCollectionBlock(EchoBlock),
 } satisfies Record<string, FieldType>;

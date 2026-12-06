@@ -5,15 +5,76 @@
  * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
  */
 
-import type { ContextConfiguration } from '../types.js';
+import type {
+  ContextConfiguration,
+  MemoryPromptConfiguration,
+} from '../types.js';
 import type { CompilerContext } from '../compiler-context.js';
-import { extractBooleanValue } from '../ast-helpers.js';
+import {
+  extractBooleanValue,
+  extractStringValue,
+  getCstRange,
+} from '../ast-helpers.js';
+import { toAgentJsonActionTargetType } from '../nodes/action-types.js';
+import { parseUri } from '../utils.js';
+
+/**
+ * Split an authored prompt-template reference (`type://name`, e.g.
+ * `prompt://My_Prompt`) into the invocation target type + name that core
+ * consumes, mirroring how action targets are split in compile-actions.ts.
+ *
+ * The supported-scheme allow-list is owned by the agentforce dialect's
+ * `memoryPromptTargetSchemeRule` lint pass; here we only split into a *complete*
+ * reference and map the author scheme to the canonical invocation target type via
+ * the shared `toAgentJsonActionTargetType` (`prompt` → `generatePromptResponse`),
+ * so a memory prompt reference and an action target resolve the same scheme to the
+ * same value.
+ *
+ * Parsing mirrors the lint exactly: the value is trimmed, then split on the `://`
+ * separator via parseUri; both the scheme and the (trimmed) name must be
+ * non-empty. An absent field, an empty string, or a whitespace-only value is
+ * treated as "omitted" and yields no reference (the shared default prompt is
+ * used). A non-empty value that does not resolve to a usable `type://name`
+ * reference is reported via `ctx.error` rather than silently dropped, so the
+ * override is never lost without feedback — this also guards the compiler against
+ * being run without the lint (a different dialect, or the lint disabled).
+ */
+function splitPromptReference(
+  field: { value?: string } | undefined,
+  fieldName: string,
+  ctx: CompilerContext
+): MemoryPromptConfiguration | undefined {
+  const rawValue = extractStringValue(field);
+  if (rawValue === undefined) return undefined;
+  const trimmed = rawValue.trim();
+  if (trimmed === '') return undefined;
+
+  const { scheme, path } = parseUri(trimmed);
+  const name = path.trim();
+  if (!scheme || !name) {
+    ctx.error(
+      `Context memory prompt '${fieldName}' reference "${rawValue}" is not a ` +
+        `valid '<type>://<name>' reference (e.g. 'prompt://My_Prompt').`,
+      getCstRange(field)
+    );
+    return undefined;
+  }
+
+  return {
+    invocation_target_type: toAgentJsonActionTargetType(scheme),
+    invocation_target_name: name,
+  };
+}
 
 /**
  * Compile context configuration from top-level context block.
  *
  * The context block contains:
- * - memory: memory configuration with enabled flag (boolean)
+ * - memory: memory configuration with enabled flag (boolean) and an optional
+ *   semantic block. The semantic block holds an optional prompts block with
+ *   curate / reconcile prompts, each carrying a `target` prompt template
+ *   reference (prompt:// scheme). The semantic and prompts blocks may
+ *   each be empty.
  * - search: Enterprise Search configuration with enabled flag (boolean)
  * - user_profile: user profile configuration with enabled flag (boolean)
  * - past_conversations: conversation history configuration with enabled flag (boolean)
@@ -27,7 +88,15 @@ import { extractBooleanValue } from '../ast-helpers.js';
 export function compileContext(
   contextBlock:
     | {
-        memory?: { enabled?: { value?: boolean } };
+        memory?: {
+          enabled?: { value?: boolean };
+          semantic?: {
+            prompts?: {
+              curate?: { target?: { value?: string } };
+              reconcile?: { target?: { value?: string } };
+            };
+          };
+        };
         search?: { enabled?: { value?: boolean } };
         user_profile?: { enabled?: { value?: boolean } };
         past_conversations?: { enabled?: { value?: boolean } };
@@ -60,6 +129,55 @@ export function compileContext(
       );
     } else {
       result.memory = { enabled };
+
+      // Optional semantic memory configuration. The `semantic` block holds a
+      // `prompts` block with curate / reconcile prompts, each authored as a
+      // `target` prompt template reference (prompt:// scheme). Each
+      // authored `type://name` target is split into the invocation target type +
+      // name core consumes and carried directly on the prompt (no `target`
+      // wrapper), mirroring how action targets are flattened in compile-actions.ts.
+      // Each block is emitted whenever the author provides it (even empty) so an
+      // explicit empty block is preserved; scripts that set only `enabled` leave
+      // them absent entirely.
+      const semanticBlock = contextBlock.memory.semantic;
+      if (semanticBlock) {
+        const semantic: {
+          prompts?: {
+            curate?: MemoryPromptConfiguration;
+            reconcile?: MemoryPromptConfiguration;
+          };
+        } = {};
+
+        const promptsBlock = semanticBlock.prompts;
+        if (promptsBlock) {
+          const prompts: {
+            curate?: MemoryPromptConfiguration;
+            reconcile?: MemoryPromptConfiguration;
+          } = {};
+
+          const curate = splitPromptReference(
+            promptsBlock.curate?.target,
+            'curate',
+            ctx
+          );
+          if (curate !== undefined) {
+            prompts.curate = curate;
+          }
+
+          const reconcile = splitPromptReference(
+            promptsBlock.reconcile?.target,
+            'reconcile',
+            ctx
+          );
+          if (reconcile !== undefined) {
+            prompts.reconcile = reconcile;
+          }
+
+          semantic.prompts = prompts;
+        }
+
+        result.memory.semantic = semantic;
+      }
     }
   }
 

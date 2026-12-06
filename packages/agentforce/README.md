@@ -144,6 +144,7 @@ const expr = parseComponent('"hello " + name', 'expression', parser);
 | `'related_agent'`    | `ParsedRelatedAgent`   |
 | `'language'`         | Language block         |
 | `'model_config'`     | Model config block     |
+| `'processors'`       | Processors block       |
 | `'before_reasoning'` | Before reasoning block |
 | `'reasoning'`        | Reasoning block        |
 | `'after_reasoning'`  | After reasoning block  |

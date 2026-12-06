@@ -14,7 +14,7 @@
  *      Diagnostic: recommended-prompts-welcome-screen
  *   2. at least 3 entries.  Diagnostic: recommended-prompts-min-entries
  *   3. at most 20 entries.  Diagnostic: recommended-prompts-max-entries
- *   4. each string 1–50 characters.  Diagnostic: recommended-prompts-length
+ *   4. each string 1–100 characters.  Diagnostic: recommended-prompts-length
  *   5. each entry is a text value.  Diagnostic: recommended-prompts-type
  *
  * starter_prompts supports both YAML (`- "a"`) and inline-list (`["a","b"]`)
@@ -33,26 +33,12 @@ import {
   readSequenceEntries,
 } from '@agentscript/language';
 import { DiagnosticSeverity } from '@agentscript/types';
-import { getBlockRange } from '../utils.js';
+import { extractBooleanValue, getBlockRange } from '../utils.js';
 
 const MIN_ENTRIES = 3;
 const MAX_ENTRIES = 20;
 const MIN_LENGTH = 1;
-const MAX_LENGTH = 50;
-
-/** Extract a boolean from a BooleanValue/BooleanLiteral node or raw boolean. */
-function extractBooleanValue(value: unknown): boolean | undefined {
-  if (typeof value === 'boolean') return value;
-  if (value == null || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  if (
-    (record.__kind === 'BooleanValue' || record.__kind === 'BooleanLiteral') &&
-    typeof record.value === 'boolean'
-  ) {
-    return record.value;
-  }
-  return undefined;
-}
+const MAX_LENGTH = 100;
 
 class RecommendedPromptsValidationPass implements LintPass {
   readonly id = storeKey('recommended-prompts-validation');
@@ -116,7 +102,7 @@ class RecommendedPromptsValidationPass implements LintPass {
       );
     }
 
-    // Rule 4: each string 1–50 characters. Attach to the individual entry so
+    // Rule 4: each string 1–100 characters. Attach to the individual entry so
     // the squiggle lands on the offending prompt when its range is known.
     for (const entry of entries) {
       const value = entry.value ?? '';

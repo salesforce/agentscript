@@ -1,0 +1,34 @@
+system:
+    instructions: "You are an AI Agent"
+    messages:
+        welcome: "Hi, I'm an AI assistant. How can I help you?"
+        error: "Sorry, it looks like something has gone wrong."
+
+config:
+    developer_name: "A2UIConnection"
+    agent_label: "A2UI Connection"
+    description: "Contains a messaging connection with an A2UI layout response format"
+
+access:
+    default_agent_user: "NEW AGENT USER"
+
+start_agent start_agent:
+    description: "start agent block"
+
+connection messaging:
+    adaptive_response_allowed: True
+    capabilities:
+        a2ui_enabled: True
+
+    response_formats:
+        order_card:
+            description: "Use this format to show an order summary."
+            inputs:
+                title: string
+                    description: "Order title"
+            a2ui:
+                catalog_id: "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json"
+                components: [
+                    { "id": "root", "component": "Card", "child": "title" },
+                    { "id": "title", "component": "Text", "text": { "path": "/title" } }
+                ]
