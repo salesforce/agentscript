@@ -412,6 +412,105 @@ The executor node has these properties.
 | `on_exit`     | A procedure that executes when the node execution finishes.  | Procedure | No       |
 | `do`          | Agent Script statements to execute                           | procedure | Yes      |
 
+### Handoff Node
+
+The handoff node makes one deterministic call to a downstream A2A agent and passes the agent's complete response to later nodes. It doesn't use an LLM. If the downstream agent requires more input or authorization, the graph pauses, the agent's message is relayed to the client unchanged, and the same downstream task resumes when the client replies.
+
+:::tip
+Use `handoff` when you need the downstream agent's complete response, or when the conversation must continue with the same downstream task. Use `subagent` when an LLM should decide what to do with the tool output.
+:::
+
+**Example**
+
+```agentscript
+actions:
+  partner_agent:
+    target: "a2a://partner_agent_connection"
+    kind: "a2a:send_message"
+
+handoff requestQuote:
+  description: "Sends the quote request to the partner agent"
+  target: @actions.partner_agent
+  message: a2a.message({
+    role: "ROLE_USER",
+    parts: [a2a.textPart("Request a quote for " + @variables.itemName)]
+  })
+  http_headers: {"X-Request-ID": "quote-request"}
+  on_exit: -> transition to @executor.saveQuoteState
+```
+
+**Example: Read the response in a later node**
+
+```agentscript
+executor saveQuoteState:
+  do: ->
+    set @variables.quoteState = @handoff.requestQuote.output.task.status.state
+  on_exit: -> transition to @echo.sendQuoteStatus
+
+echo sendQuoteStatus:
+  kind: "a2a:status_update_event"
+  state: "TASK_STATE_COMPLETED"
+  message: a2a.message({
+    messageId: uuid(),
+    parts: [a2a.textPart("Quote status: " + @variables.quoteState)]
+  })
+```
+
+The handoff node has these properties.
+
+| Parameter      | Description                                                                                                                                                                 | Type                | Required |
+| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------ | :------- |
+| `id`           | The node identifier, defined next to the node type.                                                                                                                         | String              | Yes      |
+| `label`        | An optional short, human-readable display name for the node.                                                                                                                | String              | No       |
+| `description`  | A CommonMark string providing a description of the node.                                                                                                                    | String              | No       |
+| `target`       | Exact `@actions.<name>` reference to an action with `kind: "a2a:send_message"`. The node calls only this action.                                                            | Action reference    | Yes      |
+| `message`      | The A2A Message to send, as a dictionary. Use `a2a.message(...)` or a dictionary expression. String shorthand isn't supported.                                              | Object (expression) | Yes      |
+| `http_headers` | HTTP headers to send with every request, including requests made when the node resumes. These override headers defined on the action. Omit to add no node-specific headers. | Object (expression) | No       |
+| `on_exit`      | A procedure that runs once after a response that doesn't require input. Only `transition to` statements are allowed. It doesn't run while the graph is paused.              | Procedure           | No       |
+
+:::note
+A plain dictionary without a `role` is sent with the `ROLE_USER` role. `a2a.message(...)` defaults to `ROLE_AGENT` unless you set `role: "ROLE_USER"`. The `role` values `"user"` and `"agent"` are also accepted.
+:::
+
+:::note
+Don't declare `message` or `http_headers` in the `inputs` of a2a actions used by a handoff node. These fields are provided implicitly.
+:::
+
+#### Handoff Behavior
+
+The following table describes how a handoff node behaves based on the downstream agent's response.
+
+| Downstream response                                                                                 | Handoff behavior                                                                                                                                                                                 |
+| :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TASK_STATE_INPUT_REQUIRED` or `TASK_STATE_AUTH_REQUIRED`                                           | The graph pauses. The agent's message is sent to the client unchanged. The client's reply is forwarded unchanged to the same downstream task. This repeats as often as the agent requests input. |
+| Any other Task state, such as `TASK_STATE_COMPLETED`, `TASK_STATE_FAILED`, or `TASK_STATE_CANCELED` | The response is stored as the node's output, and `on_exit` runs. The downstream state doesn't set the broker's task state.                                                                       |
+| Message response                                                                                    | The response is stored as the node's output, and `on_exit` runs.                                                                                                                                 |
+| Transport or tool error                                                                             | The node doesn't store output, and `on_exit` doesn't run.                                                                                                                                        |
+
+Other behavior to be aware of:
+
+- Handoff calls are non-streaming.
+- A handoff node has no separate timeout. The timeout configured for the downstream A2A action applies.
+- Canceling a paused handoff doesn't cancel the downstream task.
+- Long-running downstream tasks aren't currently supported. Set a timeout on the downstream A2A action.
+
+#### Handoff Output
+
+`@handoff.<nodeId>.output` returns the complete response from the downstream agent as an object. The response is wrapped as `task` or `message`, depending on what the agent returned:
+
+- For a Task response, use `.output.task`, for example `@handoff.requestQuote.output.task.status.state`.
+- For a Message response, use `.output.message`, for example `@handoff.requestQuote.output.message.parts[0].text`.
+
+Use `output.type` to check which shape the response has before you read it. Its value is `"task"` or `"message"`:
+
+```agentscript
+executor checkResponse:
+  do: ->
+    set @variables.responseType = @handoff.requestQuote.output.type
+```
+
+The node doesn't constrain which shape the agent returns. Check optional fields, such as `artifacts`, before you access their elements.
+
 ### Router Node
 
 The router node performs dynamic transitions based on deterministic conditions. This node does not support transition to in its on_exit attribute. Use this node for branching based on structured output from a previous node.
@@ -510,13 +609,13 @@ The following table describes echo node behavior based on the A2A operation used
 
 The `a2a` namespace provides a set of functions that support A2A Task object creation. Do not prefix these functions with `@` as it's reserved for references such as `@variables`, `@actions`, `@request`, and `@orchestrator.<nodeId>`.
 
-| Function       | Description                             | Input Arguments                                                                                                                                                                                       | Output            | Example                                                                                                                                                      |
-| :------------- | :-------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `a2a.message`  | Builds an A2A Message object            | `messageId: str` (required) `parts: list` (required, from `a2a.textPart/a2a.dataPart/a2a.filePart`) `role: str` (optional, default: "agent") `metadata: dict` (optional)                              | `dict` (Message)  | `a2a.message({messageId: uuid(), parts: [a2a.textPart("Hello")]})`                                                                                           |
-| `a2a.textPart` | Builds a TextPart object (kind: "text") | `text: str` (required) `metadata: dict` (optional)                                                                                                                                                    | `dict` (TextPart) | `` a2a.textPart("Employee ID: {!@orchestrator.employee.id}") `a2a.textPart("Status: Complete", metadata={priority: "high"})` ``                              |
-| `a2a.dataPart` | Builds a DataPart object (kind: "data") | `data: dict` (required) `metadata: dict` (optional)                                                                                                                                                   | `dict` (DataPart) | `` a2a.dataPart({employeeId: "E123", department: "Engineering"}) `a2a.dataPart(@orchestrator.result.output)` ``                                              |
-| `a2a.filePart` | Builds a FilePart object (kind: "file") | `uri: str` (optional, required if bytes not provided) `bytes: str` (optional, base64-encoded) `name: str` (optional) `mime_type: str` (optional) `metadata: dict` (optional)                          | `dict` (FilePart) | `a2a.filePart(uri="https://example.com/report.pdf", name="report.pdf", mime_type="application/pdf") a2a.filePart(bytes="SGVsbG8gV29ybGQ=", name="data.txt")` |
-| `a2a.artifact` | Builds an A2A Artifact object           | `artifactId: str` (optional, auto-generated) `name: str` (optional) `description: str` (optional) `parts: list` (required, from `a2a.textPart/a2a.dataPart/a2a.filePart`) `metadata: dict` (optional) | `dict` (Artifact) | `a2a.artifact({artifactId: uuid(), name: "Results", parts: [a2a.dataPart(...)]})`                                                                            |
+| Function       | Description                             | Input Arguments                                                                                                                                                                                                                                            | Output            | Example                                                                                                                                                      |
+| :------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `a2a.message`  | Builds an A2A Message object            | `messageId: str` (required) `parts: list` (required, from `a2a.textPart/a2a.dataPart/a2a.filePart`) `role: str` (optional, `"ROLE_AGENT"` or `"ROLE_USER"`; `"agent"` and `"user"` are also accepted; default: `"ROLE_AGENT"`) `metadata: dict` (optional) | `dict` (Message)  | `a2a.message({messageId: uuid(), parts: [a2a.textPart("Hello")]})`                                                                                           |
+| `a2a.textPart` | Builds a TextPart object (kind: "text") | `text: str` (required) `metadata: dict` (optional)                                                                                                                                                                                                         | `dict` (TextPart) | `` a2a.textPart("Employee ID: {!@orchestrator.employee.id}") `a2a.textPart("Status: Complete", metadata={priority: "high"})` ``                              |
+| `a2a.dataPart` | Builds a DataPart object (kind: "data") | `data: dict` (required) `metadata: dict` (optional)                                                                                                                                                                                                        | `dict` (DataPart) | `` a2a.dataPart({employeeId: "E123", department: "Engineering"}) `a2a.dataPart(@orchestrator.result.output)` ``                                              |
+| `a2a.filePart` | Builds a FilePart object (kind: "file") | `uri: str` (optional, required if bytes not provided) `bytes: str` (optional, base64-encoded) `name: str` (optional) `mime_type: str` (optional) `metadata: dict` (optional)                                                                               | `dict` (FilePart) | `a2a.filePart(uri="https://example.com/report.pdf", name="report.pdf", mime_type="application/pdf") a2a.filePart(bytes="SGVsbG8gV29ybGQ=", name="data.txt")` |
+| `a2a.artifact` | Builds an A2A Artifact object           | `artifactId: str` (optional, auto-generated) `name: str` (optional) `description: str` (optional) `parts: list` (required, from `a2a.textPart/a2a.dataPart/a2a.filePart`) `metadata: dict` (optional)                                                      | `dict` (Artifact) | `a2a.artifact({artifactId: uuid(), name: "Results", parts: [a2a.dataPart(...)]})`                                                                            |
 
 Usage notes:
 
