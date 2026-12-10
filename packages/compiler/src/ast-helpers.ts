@@ -292,9 +292,14 @@ export function resolveAtReference(
 /**
  * Extract a dictionary expression to a plain Record object.
  * Handles nested dictionaries and various literal types.
+ *
+ * `onUnsupported`, when given, is called for each entry that cannot be
+ * extracted: a value of an unsupported kind, or a key that is not a string
+ * or identifier. Such entries are left out of the result.
  */
 export function extractDictExpression(
-  expr: Expression | undefined
+  expr: Expression | undefined,
+  onUnsupported?: (value: unknown) => void
 ): Record<string, unknown> | undefined {
   if (!expr || expr.__kind !== 'DictLiteral') return undefined;
 
@@ -303,7 +308,10 @@ export function extractDictExpression(
 
   for (const entry of dictExpr.entries) {
     const key = extractStringOrIdentifierValue(entry.key);
-    const value = extractExpressionValue(entry.value);
+    const value = extractExpressionValue(entry.value, onUnsupported);
+    if (key === undefined && onUnsupported) {
+      onUnsupported(entry.key);
+    }
     if (key !== undefined && value !== undefined) {
       // Define a data property so an authored `__proto__` key cannot change
       // result's prototype (plain assignment would invoke the setter).
@@ -340,8 +348,15 @@ export function extractStringOrIdentifierValue(
  * Uses the robust extractStringValue/extractNumberValue/extractBooleanValue
  * helpers which handle edge cases like TemplateExpression, UnaryExpression
  * for negative numbers, string "TRUE"/"FALSE" booleans, and plain JS values.
+ *
+ * A value of an unsupported kind yields `undefined`, and so does an
+ * unsupported element nested in a list or dict, which is dropped from the
+ * result. Pass `onUnsupported` to be told about each such value.
  */
-export function extractExpressionValue(value: unknown): unknown {
+export function extractExpressionValue(
+  value: unknown,
+  onUnsupported?: (value: unknown) => void
+): unknown {
   if (value === undefined || value === null) return undefined;
 
   // Try primitive types via robust helpers
@@ -358,22 +373,23 @@ export function extractExpressionValue(value: unknown): unknown {
     const obj = value as { __kind?: string; elements?: unknown[] };
 
     if (obj.__kind === 'DictLiteral') {
-      return extractDictExpression(value as Expression);
+      return extractDictExpression(value as Expression, onUnsupported);
     }
 
     if (obj.__kind === 'ListLiteral' && Array.isArray(obj.elements)) {
       return obj.elements
-        .map(extractExpressionValue)
+        .map(element => extractExpressionValue(element, onUnsupported))
         .filter(v => v !== undefined);
     }
 
     // Plain array (e.g., ExpressionSequence)
     if (Array.isArray(value)) {
       return (value as unknown[])
-        .map(extractExpressionValue)
+        .map(element => extractExpressionValue(element, onUnsupported))
         .filter(v => v !== undefined);
     }
   }
 
+  onUnsupported?.(value);
   return undefined;
 }

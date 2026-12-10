@@ -123,27 +123,44 @@ export function extractBlockParams(
   const result: Record<string, unknown> = {};
   const block = paramsBlock as Record<string, unknown>;
 
+  // Warn for unrecognized expression types. The same warning is used for a
+  // value directly under `params` and for one nested inside a list or dict
+  // there: in either position the value is silently lost otherwise.
+  const warnUnsupported = (value: unknown) => {
+    if (!ctx) return;
+    const node = value as { __kind?: string; __cst?: { range?: Range } };
+    if (!node || typeof node !== 'object' || !node.__kind) return;
+    ctx.warning(
+      `Unsupported parameter value type "${node.__kind}" — this value will be ignored. ` +
+        'Supported types are strings, numbers, booleans, arrays, and dicts.',
+      node.__cst?.range
+    );
+  };
+
   // Iterate over all properties in the block
   for (const [key, value] of Object.entries(block)) {
     // Skip internal properties
     if (key.startsWith('__') || key === 'description') continue;
 
-    const extractedValue = extractExpressionValue(value);
+    // `reported` keeps a top-level unsupported value from warning twice:
+    // once from the callback and once from the fallback below.
+    let reported = false;
+    const report = (unsupported: unknown) => {
+      reported = true;
+      warnUnsupported(unsupported);
+    };
+
+    const extractedValue = extractExpressionValue(value, report);
 
     if (extractedValue !== undefined) {
       result[key] = extractedValue;
-    } else if (
-      ctx &&
-      value &&
-      typeof value === 'object' &&
-      (value as { __kind?: string }).__kind
-    ) {
-      // Warn for unrecognized expression types
-      ctx.warning(
-        `Unsupported parameter value type "${(value as { __kind: string }).__kind}" — this value will be ignored. ` +
-          'Supported types are strings, numbers, booleans, arrays, and dicts.',
-        (value as { __cst?: { range?: Range } }).__cst?.range
-      );
+    } else if (!reported) {
+      // An empty container (`[]`, `{}`) is supported but has nothing to emit,
+      // so it must not be reported as an unsupported type.
+      const kind = (value as { __kind?: string } | null)?.__kind;
+      if (kind !== 'ListLiteral' && kind !== 'DictLiteral') {
+        warnUnsupported(value);
+      }
     }
   }
 
