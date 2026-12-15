@@ -8,6 +8,8 @@
 import type {
   ContextConfiguration,
   MemoryPromptConfiguration,
+  MemoryPromptsConfiguration,
+  MemorySemanticConfiguration,
 } from '../types.js';
 import type { CompilerContext } from '../compiler-context.js';
 import {
@@ -71,7 +73,8 @@ function splitPromptReference(
  *
  * The context block contains:
  * - memory: memory configuration with enabled flag (boolean) and an optional
- *   semantic block. The semantic block holds an optional prompts block with
+ *   semantic block. The semantic block holds an optional sharing block
+ *   (user_agent_scoped with a required enabled) and an optional prompts block with
  *   curate / reconcile prompts, each carrying a `target` prompt template
  *   reference (prompt:// scheme). The semantic and prompts blocks may
  *   each be empty.
@@ -91,6 +94,9 @@ export function compileContext(
         memory?: {
           enabled?: { value?: boolean };
           semantic?: {
+            sharing?: {
+              user_agent_scoped?: { enabled?: { value?: boolean } };
+            };
             prompts?: {
               curate?: { target?: { value?: string } };
               reconcile?: { target?: { value?: string } };
@@ -141,36 +147,39 @@ export function compileContext(
       // them absent entirely.
       const semanticBlock = contextBlock.memory.semantic;
       if (semanticBlock) {
-        const semantic: {
-          prompts?: {
-            curate?: MemoryPromptConfiguration;
-            reconcile?: MemoryPromptConfiguration;
-          };
-        } = {};
+        const semantic: MemorySemanticConfiguration = {};
+
+        // Each sharing scope is its own block with a required `enabled`, so an
+        // empty scope block is an error. An empty `sharing` block is kept as
+        // authored; an absent one emits nothing (memories stay unshared).
+        const sharingBlock = semanticBlock.sharing;
+        if (sharingBlock) {
+          const scoped = sharingBlock.user_agent_scoped;
+          if (!scoped) {
+            semantic.sharing = {};
+          } else {
+            const enabled = extractBooleanValue(scoped.enabled);
+            // A missing `enabled` is reported by the schema's required-field
+            // lint; an invalid block emits nothing.
+            if (enabled !== null && enabled !== undefined) {
+              semantic.sharing = { user_agent_scoped: { enabled } };
+            }
+          }
+        }
 
         const promptsBlock = semanticBlock.prompts;
         if (promptsBlock) {
-          const prompts: {
-            curate?: MemoryPromptConfiguration;
-            reconcile?: MemoryPromptConfiguration;
-          } = {};
+          const prompts: MemoryPromptsConfiguration = {};
 
-          const curate = splitPromptReference(
-            promptsBlock.curate?.target,
-            'curate',
-            ctx
-          );
-          if (curate !== undefined) {
-            prompts.curate = curate;
-          }
-
-          const reconcile = splitPromptReference(
-            promptsBlock.reconcile?.target,
-            'reconcile',
-            ctx
-          );
-          if (reconcile !== undefined) {
-            prompts.reconcile = reconcile;
+          for (const field of ['curate', 'reconcile'] as const) {
+            const prompt = splitPromptReference(
+              promptsBlock[field]?.target,
+              field,
+              ctx
+            );
+            if (prompt !== undefined) {
+              prompts[field] = prompt;
+            }
           }
 
           semantic.prompts = prompts;

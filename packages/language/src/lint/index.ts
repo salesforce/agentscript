@@ -83,5 +83,10 @@ export {
   SUGGESTION_THRESHOLD,
 } from './lint-utils.js';
 
-export { inferExpressionType, inferredTypeLabel } from './expression-type.js';
+export {
+  inferExpressionType,
+  inferredTypeLabel,
+  isWholeNumberLiteral,
+  numberLiteralFitsType,
+} from './expression-type.js';
 export type { VariableTypeResolver } from './expression-type.js';

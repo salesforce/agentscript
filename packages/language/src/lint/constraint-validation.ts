@@ -141,6 +141,10 @@ function validateConstraints(
 ): void {
   if (!isAstNodeLike(value)) return;
   const node = value;
+  // A value that failed its type check holds a parse placeholder (0, '',
+  // false), not what was authored. Validating it would report a second error
+  // against a value the user never wrote.
+  if (node.__diagnostics?.some(d => d.code === 'type-mismatch')) return;
   const range = node.__cst?.range ?? {
     start: { line: 0, character: 0 },
     end: { line: 0, character: 0 },

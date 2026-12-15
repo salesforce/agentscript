@@ -242,48 +242,60 @@ export function dispatchAstChildren(
   return newCtx;
 }
 
-/** Walk the entire AST visiting every expression node with scope context. */
+/**
+ * Walk the entire AST visiting every expression node with scope context.
+ *
+ * Like the other walkers here, this uses an explicit stack (children pushed in
+ * reverse, so they pop in source order) instead of recursion: a long
+ * `a or b or c ...` chain nests one level per operand and would otherwise
+ * overflow the call stack.
+ */
 export function walkAstExpressions(
   value: unknown,
   callback: (expr: AstNodeLike, ctx: ScopeContext) => void,
   ctx: ScopeContext = {},
   visited: Set<unknown> = new Set()
 ): void {
-  if (!value || typeof value !== 'object') return;
-  if (visited.has(value)) return;
-  visited.add(value);
+  const stack: Array<[unknown, ScopeContext]> = [[value, ctx]];
+  for (let entry = stack.pop(); entry; entry = stack.pop()) {
+    const [node, nodeCtx] = entry;
+    if (!node || typeof node !== 'object') continue;
+    if (visited.has(node)) continue;
+    visited.add(node);
 
-  dispatchAstChildren(value, ctx, callback, (child, newCtx) => {
-    walkAstExpressions(child, callback, newCtx, visited);
-  });
+    const children: Array<[unknown, ScopeContext]> = [];
+    dispatchAstChildren(node, nodeCtx, callback, (child, childCtx) => {
+      children.push([child, childCtx]);
+    });
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
 }
 
 /** Walk the AST collecting all __diagnostics into a flat array. */
 export function collectDiagnostics(value: unknown): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  collectDiagnosticsInner(value, diagnostics, new Set());
-  return diagnostics;
-}
+  const visited = new Set<unknown>();
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+    if (visited.has(node)) continue;
+    visited.add(node);
 
-function collectDiagnosticsInner(
-  value: unknown,
-  diagnostics: Diagnostic[],
-  visited: Set<unknown>
-): void {
-  if (!value || typeof value !== 'object') return;
-  if (visited.has(value)) return;
-  visited.add(value);
-
-  if (isAstNodeLike(value)) {
-    const nodeDiags = value.__diagnostics;
-    if (Array.isArray(nodeDiags)) {
-      for (const diag of nodeDiags) {
-        diagnostics.push(diag);
+    if (isAstNodeLike(node)) {
+      const nodeDiags = node.__diagnostics;
+      if (Array.isArray(nodeDiags)) {
+        for (const diag of nodeDiags) {
+          diagnostics.push(diag);
+        }
       }
     }
-  }
 
-  recurseAstChildren(value, (_key, child) => {
-    collectDiagnosticsInner(child, diagnostics, visited);
-  });
+    const children: unknown[] = [];
+    recurseAstChildren(node, (_key, child) => {
+      children.push(child);
+    });
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
+  return diagnostics;
 }

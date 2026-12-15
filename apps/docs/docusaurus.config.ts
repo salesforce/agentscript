@@ -78,12 +78,6 @@ const config: Config = {
         out: 'docs/api',
         plugin: ['typedoc-plugin-markdown'],
 
-        // Docusaurus plugin options
-        sidebar: {
-          categoryLabel: 'API Reference',
-          position: 4,
-        },
-
         // TypeDoc configuration
         name: 'AgentScript API',
         readme: 'none',
@@ -92,6 +86,8 @@ const config: Config = {
         excludeProtected: false,
         excludeExternals: true,
         excludeNotDocumented: false,
+        // Link sources to main; the local HEAD may be a commit that never reaches GitHub.
+        gitRevision: 'main',
 
         // Markdown options
         hidePageHeader: false,

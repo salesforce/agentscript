@@ -1,4 +1,4 @@
-**AgentScript API** • **Docs**
+**AgentScript API**
 
 ---
 
@@ -47,7 +47,7 @@
 - [parseAgentScript](functions/parseAgentScript.md)
 - [parseAndGetErrors](functions/parseAndGetErrors.md)
 - [registerAgentScriptLanguage](functions/registerAgentScriptLanguage.md)
-- [resetParser](functions/resetParser.md)
+- [~~resetParser~~](functions/resetParser.md)
 - [resolveHoverInfo](functions/resolveHoverInfo.md)
 - [terminateParser](functions/terminateParser.md)
 

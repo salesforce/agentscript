@@ -10,11 +10,11 @@
  *
  * Run with: pnpm vitest bench
  *
- * Uses vitest's built-in bench() API. Each benchmark reports ops/sec,
+ * Uses vitest's test-context bench() API. Each benchmark reports ops/sec,
  * mean time, and min/max/p95.
  */
 
-import { describe, bench, beforeAll } from 'vitest';
+import { describe, test, beforeAll, type BenchFn } from 'vitest';
 import { parse, parseAndHighlight } from '../src/index.js';
 import { Lexer } from '../src/lexer.js';
 import {
@@ -34,6 +34,16 @@ import {
   generateProcedureHeavy,
   generateRealisticAgent,
 } from './perf-generators.js';
+
+// ---------------------------------------------------------------------------
+// Helper: register one benchmark as its own test
+// ---------------------------------------------------------------------------
+
+function defineBench(name: string, fn: BenchFn): void {
+  test(name, async ({ bench }) => {
+    await bench(name, fn).run();
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Helper: lex-only (isolate lexer cost)
@@ -58,13 +68,13 @@ describe('File size scaling (flat mappings)', () => {
   });
 
   for (const n of [100, 1_000, 10_000, 50_000]) {
-    bench(`parse ${n} lines`, () => {
+    defineBench(`parse ${n} lines`, () => {
       parse(inputs.get(`${n} lines`)!);
     });
   }
 
   for (const n of [100, 1_000, 10_000, 50_000]) {
-    bench(`lex-only ${n} lines`, () => {
+    defineBench(`lex-only ${n} lines`, () => {
       lexOnly(inputs.get(`${n} lines`)!);
     });
   }
@@ -84,7 +94,7 @@ describe('Deep nesting', () => {
   });
 
   for (const depth of [50, 100, 200, 500]) {
-    bench(`parse depth=${depth}`, () => {
+    defineBench(`parse depth=${depth}`, () => {
       parse(inputs.get(`${depth}`)!);
     });
   }
@@ -104,7 +114,7 @@ describe('Wide mappings (sibling keys)', () => {
   });
 
   for (const n of [1_000, 5_000, 10_000, 50_000]) {
-    bench(`parse ${n} keys`, () => {
+    defineBench(`parse ${n} keys`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -124,7 +134,7 @@ describe('Chained expressions (a + b + c + ...)', () => {
   });
 
   for (const n of [100, 500, 1_000, 5_000]) {
-    bench(`parse ${n} terms`, () => {
+    defineBench(`parse ${n} terms`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -140,7 +150,7 @@ describe('Nested parentheses', () => {
   });
 
   for (const depth of [50, 100, 200, 500]) {
-    bench(`parse depth=${depth}`, () => {
+    defineBench(`parse depth=${depth}`, () => {
       parse(inputs.get(`${depth}`)!);
     });
   }
@@ -156,7 +166,7 @@ describe('Mixed precedence expressions', () => {
   });
 
   for (const n of [100, 500, 1_000, 5_000]) {
-    bench(`parse ${n} terms`, () => {
+    defineBench(`parse ${n} terms`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -176,7 +186,7 @@ describe('Large string literals', () => {
   });
 
   for (const len of [1_000, 10_000, 100_000, 1_000_000]) {
-    bench(`parse ${(len / 1000).toFixed(0)}K char string`, () => {
+    defineBench(`parse ${(len / 1000).toFixed(0)}K char string`, () => {
       parse(inputs.get(`${len}`)!);
     });
   }
@@ -192,7 +202,7 @@ describe('Escape-heavy strings', () => {
   });
 
   for (const n of [100, 500, 1_000, 5_000]) {
-    bench(`parse ${n} strings`, () => {
+    defineBench(`parse ${n} strings`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -208,7 +218,7 @@ describe('Template interpolations', () => {
   });
 
   for (const n of [50, 200, 500, 1_000]) {
-    bench(`parse ${n} interpolations`, () => {
+    defineBench(`parse ${n} interpolations`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -228,7 +238,7 @@ describe('Error recovery — alternating valid/invalid', () => {
   });
 
   for (const n of [100, 1_000, 5_000, 10_000]) {
-    bench(`parse ${n} lines (50% errors)`, () => {
+    defineBench(`parse ${n} lines (50% errors)`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -244,7 +254,7 @@ describe('Error recovery — garbage input', () => {
   });
 
   for (const bytes of [1_000, 10_000, 50_000]) {
-    bench(`parse ${(bytes / 1000).toFixed(0)}K bytes garbage`, () => {
+    defineBench(`parse ${(bytes / 1000).toFixed(0)}K bytes garbage`, () => {
       parse(inputs.get(`${bytes}`)!);
     });
   }
@@ -260,7 +270,7 @@ describe('Error recovery — unclosed delimiters', () => {
   });
 
   for (const n of [100, 500, 1_000]) {
-    bench(`parse ${n} unclosed parens`, () => {
+    defineBench(`parse ${n} unclosed parens`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -280,7 +290,7 @@ describe('Large sequences', () => {
   });
 
   for (const n of [1_000, 10_000, 50_000]) {
-    bench(`parse ${n} items`, () => {
+    defineBench(`parse ${n} items`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -300,7 +310,7 @@ describe('Procedure-heavy (if/run/set)', () => {
   });
 
   for (const n of [100, 500, 1_000, 5_000]) {
-    bench(`parse ${n} statements`, () => {
+    defineBench(`parse ${n} statements`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
@@ -320,11 +330,11 @@ describe('Highlighting overhead', () => {
   });
 
   for (const n of [100, 1_000, 5_000]) {
-    bench(`parse-only ${n} lines`, () => {
+    defineBench(`parse-only ${n} lines`, () => {
       parse(inputs.get(`${n}`)!);
     });
 
-    bench(`parse+highlight ${n} lines`, () => {
+    defineBench(`parse+highlight ${n} lines`, () => {
       parseAndHighlight(inputs.get(`${n}`)!);
     });
   }
@@ -344,14 +354,14 @@ describe('Realistic agent files', () => {
   });
 
   for (const n of [50, 500, 5_000, 50_000]) {
-    bench(`parse ${n} lines`, () => {
+    defineBench(`parse ${n} lines`, () => {
       parse(inputs.get(`${n}`)!);
     });
   }
 
   // Lexer-only comparison for realistic input
   for (const n of [500, 5_000, 50_000]) {
-    bench(`lex-only ${n} lines`, () => {
+    defineBench(`lex-only ${n} lines`, () => {
       lexOnly(inputs.get(`${n}`)!);
     });
   }

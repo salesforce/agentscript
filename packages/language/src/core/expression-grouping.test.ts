@@ -350,5 +350,7 @@ describe('emit -> parse round-trips randomly built expressions', () => {
       }
     }
     expect(mismatches.slice(0, 3)).toEqual([]);
-  });
+    // ~200ms locally, but contended CI runners have run it 30x+ slower and
+    // tripped the 5s default.
+  }, 7_500);
 });

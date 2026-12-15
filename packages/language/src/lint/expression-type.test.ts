@@ -6,7 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { inferExpressionType, inferredTypeLabel } from './expression-type.js';
+import {
+  inferExpressionType,
+  inferredTypeLabel,
+  isWholeNumberLiteral,
+  numberLiteralFitsType,
+} from './expression-type.js';
 
 describe('inferExpressionType', () => {
   it('returns "boolean" for BooleanLiteral', () => {
@@ -149,5 +154,37 @@ describe('inferredTypeLabel', () => {
   it('quotes unknown dialect types verbatim', () => {
     expect(inferredTypeLabel('list[string]')).toBe("'list[string]'");
     expect(inferredTypeLabel('CustomType')).toBe("'CustomType'");
+  });
+});
+
+describe('isWholeNumberLiteral / numberLiteralFitsType', () => {
+  const num = (value: number) => ({ __kind: 'NumberLiteral', value });
+  const unary = (operator: string, operand: unknown) => ({
+    __kind: 'UnaryExpression',
+    operator,
+    operand,
+  });
+
+  it('accepts whole, signed and `.0` literals', () => {
+    expect(isWholeNumberLiteral(num(2))).toBe(true);
+    expect(isWholeNumberLiteral(num(2.0))).toBe(true);
+    expect(isWholeNumberLiteral(unary('-', num(2)))).toBe(true);
+    expect(isWholeNumberLiteral(unary('+', num(2)))).toBe(true);
+  });
+
+  it('rejects fractions, non-literals and other unary operators', () => {
+    expect(isWholeNumberLiteral(num(2.5))).toBe(false);
+    expect(isWholeNumberLiteral(unary('-', num(2.5)))).toBe(false);
+    expect(isWholeNumberLiteral(unary('not', num(2)))).toBe(false);
+    expect(isWholeNumberLiteral({ __kind: 'AtIdentifier' })).toBe(false);
+    expect(isWholeNumberLiteral(undefined)).toBe(false);
+  });
+
+  it('only fits integer-like declared types', () => {
+    expect(numberLiteralFitsType('integer', num(2))).toBe(true);
+    expect(numberLiteralFitsType('Long', num(2))).toBe(true);
+    expect(numberLiteralFitsType('integer', num(2.5))).toBe(false);
+    expect(numberLiteralFitsType('string', num(2))).toBe(false);
+    expect(numberLiteralFitsType('number', num(2))).toBe(false);
   });
 });

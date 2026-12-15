@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "2.0",
+  "globalConfiguration": {
+    "developerName": "Isolation_Agent",
+    "label": "Isolation Agent",
+    "description": "Isolation Agent",
+    "enableEnhancedEventLogs": false,
+    "agentType": "EinsteinServiceAgent",
+    "contextVariables": []
+  },
+  "agentVersion": {
+    "plannerType": "Atlas__ConcurrentMultiAgentOrchestration",
+    "systemMessages": [],
+    "stateVariables": [
+      {
+        "developerName": "AgentScriptInternal_next_topic",
+        "label": "Next Topic",
+        "description": "The next topic to be visited",
+        "dataType": "string",
+        "isList": false,
+        "default": "\"__EMPTY__\"",
+        "visibility": "Internal"
+      },
+      {
+        "developerName": "AgentScriptInternal_agent_instructions",
+        "label": "Agent Instructions",
+        "description": "The agent instructions",
+        "dataType": "string",
+        "isList": false,
+        "default": "''",
+        "visibility": "Internal"
+      }
+    ],
+    "initialNode": "agent",
+    "nodes": [
+      {
+        "type": "orchestrator",
+        "developerName": "agent",
+        "instructions": "You are a helpful assistant.\n\nRespond to the user",
+        "skills": [
+          {
+            "name": "forecast",
+            "target": "forecast"
+          },
+          {
+            "name": "restock",
+            "target": "restock"
+          }
+        ]
+      }
+    ],
+    "surfaces": [],
+    "modalityParameters": {},
+    "additionalParameters": {
+      "reset_to_initial_node": true
+    },
+    "isolation": {
+      "mode": "microvm"
+    },
+    "mcpServers": {
+      "weather_server": {
+        "target": "mcp://Weather",
+        "readTimeoutSeconds": 30,
+        "headers": {
+          "x-trace": "on",
+          "X-Unset": null
+        },
+        "params": {
+          "no_tool_validation": true,
+          "max_retries": 3
+        }
+      },
+      "inventory_server": {
+        "target": "mcp://Inventory"
+      }
+    },
+    "skillDefinitions": [
+      {
+        "name": "forecast",
+        "target": "Forecast_v1"
+      },
+      {
+        "name": "restock",
+        "content": "# Restock\nReorder items that run low.",
+        "description": "Reorders inventory"
+      }
+    ]
+  }
+}

@@ -48,6 +48,7 @@ import {
   attachError,
   asStatements,
   extractStringValue,
+  withLiteralTypeMismatch,
   type AstLike,
 } from './shared.js';
 import { Namespace } from '../../../constants.js';
@@ -256,6 +257,18 @@ function validateExecuteDo(
                       `Declared inputs: [${[...declaredInputs].join(', ')}]. ` +
                       `Implicit parameters: [${[...IMPLICIT_WITH_PARAMS].join(', ')}].`,
                     'execute-undeclared-input'
+                  );
+                }
+                const mismatch = withLiteralTypeMismatch(
+                  actionDef,
+                  child.param,
+                  child.value
+                );
+                if (mismatch) {
+                  attachError(
+                    node,
+                    `execute \`run\`: ${mismatch}`,
+                    'execute-type-mismatch'
                   );
                 }
                 validateExpression(child.value, 'execute', node);

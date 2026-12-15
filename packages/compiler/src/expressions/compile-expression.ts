@@ -534,11 +534,37 @@ function compileBinaryExpression(
   ctx: CompilerContext,
   opts: CompileExpressionOptions
 ): string {
-  // Left-associative: an equal-precedence right operand needs parentheses.
-  const precedence = binaryPrecedence(expr.operator);
-  const left = compileOperand(expr.left, precedence, ctx, opts);
-  const right = compileOperand(expr.right, precedence + 1, ctx, opts);
-  return `${left} ${expr.operator} ${right}`;
+  // `a or b or c` nests down the left operand: ((a or b) or c). Walk that
+  // spine iteratively; recursing once per operand overflows the stack on
+  // chains of a few thousand terms. Grouping comes from precedence, not the
+  // source, so the spine runs through parenthesized left operands too.
+  const spine = [expr];
+  for (
+    let left = expr.left;
+    left instanceof BinaryExpression;
+    left = left.left
+  ) {
+    spine.push(left);
+  }
+
+  const bottom = spine[spine.length - 1];
+  const bottomPrecedence = binaryPrecedence(bottom.operator);
+  let compiled = compileOperand(bottom.left, bottomPrecedence, ctx, opts);
+  for (let i = spine.length - 1; i >= 0; i--) {
+    const node = spine[i];
+    const precedence = binaryPrecedence(node.operator);
+    // The grouping `compileOperand(left, precedence)` gives the link below.
+    if (
+      i < spine.length - 1 &&
+      binaryPrecedence(spine[i + 1].operator) < precedence
+    ) {
+      compiled = `(${compiled})`;
+    }
+    // Left-associative: an equal-precedence right operand needs parentheses.
+    const right = compileOperand(node.right, precedence + 1, ctx, opts);
+    compiled = `${compiled} ${node.operator} ${right}`;
+  }
+  return compiled;
 }
 
 function compileUnaryExpression(

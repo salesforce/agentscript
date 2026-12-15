@@ -1,37 +1,36 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: VscodeWrapper
 
-LSP Extension factory for Monaco editors using VSCode API compatibility layers.
-
-This enables full LSP support (hover, completion, diagnostics, etc.) in browser-based
-Monaco editors that provide a VSCode-compatible API surface.
+Defined in: [monaco/src/lsp-extension.ts:17](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L17)
 
 ## Properties
 
 ### vscode?
 
-> `optional` **vscode**: `object`
+> `optional` **vscode?**: `object`
+
+Defined in: [monaco/src/lsp-extension.ts:24](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L24)
 
 #### workspace?
 
-> `optional` **workspace**: `object`
+> `optional` **workspace?**: `object`
 
-#### workspace.getConfiguration()
+##### workspace.getConfiguration()
 
-##### Parameters
+> **getConfiguration**(`section`): `any`
 
-• **section**: `string`
+###### Parameters
 
-##### Returns
+###### section
+
+`string`
+
+###### Returns
 
 `any`
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:22](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L22)
 
 ---
 
@@ -39,18 +38,16 @@ Monaco editors that provide a VSCode-compatible API surface.
 
 > **vscodeApi**: `object`
 
+Defined in: [monaco/src/lsp-extension.ts:18](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L18)
+
 #### VSCodeLanguageClientBrowser
 
 > **VSCodeLanguageClientBrowser**: `object`
 
-#### VSCodeLanguageClientBrowser.BrowserMessageReader
+##### VSCodeLanguageClientBrowser.BrowserMessageReader
 
 > **BrowserMessageReader**: `any`
 
-#### VSCodeLanguageClientBrowser.BrowserMessageWriter
+##### VSCodeLanguageClientBrowser.BrowserMessageWriter
 
 > **BrowserMessageWriter**: `any`
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:16](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L16)

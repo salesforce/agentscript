@@ -139,15 +139,27 @@ export type AnthropicKind = (typeof AnthropicKind)[keyof typeof AnthropicKind];
 // and minor >= 7. A trailing date (e.g. `-20251001`) never matches.
 const CLAUDE_MODEL = String.raw`claude-[a-z]+-(?:(?:[5-9]|[1-9]\d+)(?:-\d{1,2})?|4-(?:[7-9]|[1-9]\d))`;
 
-/** Model ids accepted by the `Anthropic` kind, e.g. `claude-sonnet-5`. */
-export const ANTHROPIC_MODEL_PATTERN = new RegExp(`^${CLAUDE_MODEL}$`);
+// Salesforce Models API names for Claude on Bedrock, served through an
+// Anthropic-format Salesforce LLM model proxy: `<major><minor>` run together
+// then the family, e.g. `...Claude47Opus` (4.7), `...Claude5Sonnet` (5),
+// `...Claude55Haiku` (5.5). Same Claude 4.7+ floor as CLAUDE_MODEL.
+const SFDC_AI_MODEL = String.raw`sfdc_ai__DefaultBedrockAnthropicClaude(?:4[7-9]|[5-9]\d?)[A-Z][a-z]+`;
+
+/**
+ * Model ids accepted by the `Anthropic` kind, e.g. `claude-sonnet-5` or
+ * `sfdc_ai__DefaultBedrockAnthropicClaude5Sonnet`.
+ */
+export const ANTHROPIC_MODEL_PATTERN = new RegExp(
+  `^(?:${CLAUDE_MODEL}|${SFDC_AI_MODEL})$`
+);
 
 /**
  * Model ids accepted by the `BedrockAnthropic` kind: Bedrock inference-profile
- * ids, e.g. `us.anthropic.claude-sonnet-5`.
+ * ids, e.g. `us.anthropic.claude-sonnet-5`, or
+ * `sfdc_ai__DefaultBedrockAnthropicClaude5Sonnet`.
  */
 export const BEDROCK_MODEL_PATTERN = new RegExp(
-  `^(?:us|global)\\.anthropic\\.${CLAUDE_MODEL}$`
+  `^(?:(?:us|global)\\.anthropic\\.${CLAUDE_MODEL}|${SFDC_AI_MODEL})$`
 );
 
 /** Fable models always think, so they reject `thinking: disabled`. */

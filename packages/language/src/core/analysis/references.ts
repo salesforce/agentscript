@@ -5,7 +5,7 @@
  * For full license text, see the LICENSE file in the repo root or https://www.apache.org/licenses/LICENSE-2.0
  */
 
-import type { Range, AstRoot, AstNodeLike } from '../types.js';
+import type { Range, AstRoot, AstNodeLike, SyntaxNode } from '../types.js';
 import { SymbolKind, astField, isNamedMap, isAstNodeLike } from '../types.js';
 import {
   computeRanges,
@@ -63,6 +63,8 @@ interface DecomposedReference {
   /** Range covering only the property/name portion. */
   nameRange: Range;
   scope: ScopeContext;
+  /** True when the reference is the target of a `run` statement. */
+  isRunTarget?: boolean;
 }
 
 /**
@@ -116,7 +118,8 @@ function resolveWithReason(
     ref.name,
     ctx,
     ref.scope,
-    symbols
+    symbols,
+    ref.isRunTarget
   );
 
   if (!definition) {
@@ -171,7 +174,8 @@ export function resolveReference(
   name: string,
   ctx: SchemaContext,
   scope?: ScopeContext,
-  symbols?: DocumentSymbol[]
+  symbols?: DocumentSymbol[],
+  runTarget = false
 ): ResolvedReference | null {
   const scopesRequired = getScopedNamespaces(ctx).get(namespace);
   const activeScope = activeScopeForNamespace(scopesRequired, scope);
@@ -179,7 +183,9 @@ export function resolveReference(
   // lookup can reach the root-level definitions.
   const isolated = isIsolatedNamespace(ctx, activeScope, namespace);
 
-  if (symbols && !isolated) {
+  // A `run` targets action definitions only, never the nested bindings
+  // (e.g. `reasoning.actions`) that the symbol tree also exposes.
+  if (symbols && !isolated && !runTarget) {
     const entry = findSymbolEntry(symbols, namespace, name, ctx, scope);
     if (entry) {
       return {
@@ -193,7 +199,14 @@ export function resolveReference(
   }
 
   if (activeScope && scope) {
-    const scoped = resolveFromScopedChild(ast, namespace, name, scope, ctx);
+    const scoped = resolveFromScopedChild(
+      ast,
+      namespace,
+      name,
+      scope,
+      ctx,
+      runTarget
+    );
     if (scoped || isolated) return scoped;
     return resolveFromRoot(ast, namespace, name, ctx);
   }
@@ -459,9 +472,17 @@ function resolveFromScopedChild(
   namespace: string,
   name: string,
   scope: ScopeContext,
-  ctx: SchemaContext
+  ctx: SchemaContext,
+  directOnly: boolean
 ): ResolvedReference | null {
-  const entry = resolveEntryInScope(ast, namespace, name, ctx, scope);
+  const entry = resolveEntryInScope(
+    ast,
+    namespace,
+    name,
+    ctx,
+    scope,
+    directOnly
+  );
   return entry ? toMapResolvedReference(entry, namespace, name) : null;
 }
 
@@ -563,5 +584,27 @@ function decomposeExpression(
     range: range,
     nameRange,
     scope: ctx,
+    isRunTarget: isRunTargetNode(cst.node),
   };
+}
+
+/**
+ * True when `node` is the whole `target` of a `run_statement`. Both parsers
+ * wrap the target in an `expression` node, so the run statement is two
+ * levels up from the `@a.b` member expression.
+ */
+function isRunTargetNode(node: SyntaxNode): boolean {
+  const wrapper = node.parent;
+  const run = wrapper?.parent;
+  if (wrapper?.type !== 'expression' || run?.type !== 'run_statement') {
+    return false;
+  }
+  const target = run.childForFieldName('target');
+  return (
+    target !== null &&
+    target.startRow === wrapper.startRow &&
+    target.startCol === wrapper.startCol &&
+    target.endRow === wrapper.endRow &&
+    target.endCol === wrapper.endCol
+  );
 }

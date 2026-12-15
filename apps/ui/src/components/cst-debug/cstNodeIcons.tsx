@@ -46,12 +46,7 @@ interface IconConfig {
   iconClassName: string;
   iconBg: string;
   category:
-    | 'structural'
-    | 'literal'
-    | 'operator'
-    | 'keyword'
-    | 'token'
-    | 'other';
+    'structural' | 'literal' | 'operator' | 'keyword' | 'token' | 'other';
 }
 
 /**

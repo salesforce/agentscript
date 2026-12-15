@@ -7,7 +7,8 @@
 
 /**
  * Completion tests: a `with` clause nested under a connection `render:` clause
- * suggests the referenced response format's top-level input names.
+ * suggests the referenced response format's input names — top-level, or the
+ * declared `fields:` of a nested input at an inline dict-literal key.
  *
  * Exercised through the agentforce dialect because `connection` /
  * `response_formats` are agentforce schema (base agentscript has no such
@@ -20,7 +21,8 @@ import { describe, it, expect } from 'vitest';
 import { getWithCompletions } from '@agentscript/language';
 import { parseDocument, testSchemaCtx } from './test-utils.js';
 
-// A connection whose `rich` format declares three top-level inputs.
+// Declare a flat `rich`, a nested `nested`, and a doubly-nested `deep` format
+// to cover each key depth.
 const CONNECTION = [
   'connection messaging:',
   '    response_formats:',
@@ -30,6 +32,33 @@ const CONNECTION = [
   '                tone: string',
   '                count: integer',
   '                title: string',
+  '        nested:',
+  '            description: "Nested card"',
+  '            inputs:',
+  '                apple:',
+  '                    type: object',
+  '                        fields:',
+  '                            seed: string',
+  '                            core:',
+  '                                type: object',
+  '                                    fields:',
+  '                                        size: number',
+  '                rows:',
+  '                    type: list',
+  '                        value: object',
+  '                            fields:',
+  '                                cell: string',
+  '                                unit: string',
+  '                tags: list[string]',
+  '        deep:',
+  '            description: "Doubly-nested card"',
+  '            inputs:',
+  '                grid:',
+  '                    type: list',
+  '                        value: list',
+  '                            value: object',
+  '                                fields:',
+  '                                    x: number',
 ].join('\n');
 
 /**
@@ -134,5 +163,176 @@ describe('render-with input-name completions', () => {
       ['with ']
     );
     expect(labelsAt(source, line, character)).toEqual([]);
+  });
+});
+
+describe('render-with nested field completions', () => {
+  // Place the cursor at the last `|`, or at the end when no `|` is given.
+  const at = (...withLines: string[]): string[] => {
+    const marked = withLines.join().includes('|')
+      ? withLines
+      : [...withLines.slice(0, -1), `${withLines.at(-1)}|`];
+    const { source: withCursor } = renderSource(
+      '@response_formats.nested',
+      marked
+    );
+    const offset = withCursor.lastIndexOf('|');
+    const source = withCursor.slice(0, offset) + withCursor.slice(offset + 1);
+    const before = source.slice(0, offset).split('\n');
+    return labelsAt(source, before.length - 1, before.at(-1)!.length);
+  };
+
+  it.each([
+    [['with apple = {core: {si'], ['size']],
+    [['with rows = [{'], ['cell', 'unit']],
+    [['with apple = {seed'], ['seed', 'core']],
+    [['with tags = ["a"], apple = {'], ['seed', 'core']],
+    // A value-less first binding can drop its value node under error recovery;
+    // the dict must still pair with `apple` (its left neighbor), not `rows`.
+    [['with rows =, apple = {'], ['seed', 'core']],
+    [['with rows = [{"cell": "a", u'], ['unit']],
+    [['with tags = ["a"], '], ['apple', 'rows']],
+    // The partial under edit (`ta`) isn't counted as bound, but the later
+    // sibling `apple` is — so `apple` drops and `tags` stays on offer.
+    [['with ta|, apple = {}'], ['rows', 'tags']],
+    [
+      ['with seed = "x"', 'with apple = {'],
+      ['seed', 'core'],
+    ],
+    [
+      ['with apple = {', '    '],
+      ['seed', 'core'],
+    ],
+    [
+      ['with apple = {', '    se'],
+      ['seed', 'core'],
+    ],
+    [['with apple = {', '    seed: "x",', '    '], ['core']],
+    // Cursor on a blank line inside the dict: `core` is already a key below it,
+    // so only `seed` remains.
+    [['with apple = {', '    |', '    core: {}', '}'], ['seed']],
+    [['with apple = {', '    core: {', '        '], ['size']],
+    [
+      ['with rows = [', '    {cell: "a"},', '    {', '        '],
+      ['cell', 'unit'],
+    ],
+    [
+      ['with tags = [', '    "a"', '], '],
+      ['apple', 'rows'],
+    ],
+    [
+      ['with apple = {', '    seed: "x"', '}', 'with '],
+      ['rows', 'tags'],
+    ],
+    [['with tags = [', '    "a"', '], apple = {}', 'with '], ['rows']],
+    [
+      ['with apple = {  # note', '    '],
+      ['seed', 'core'],
+    ],
+    [['with apple = {', '    seed: "x",  # note', '    '], ['core']],
+  ])('`%j` suggests %j', (withLines, expected) => {
+    expect(at(...withLines)).toEqual(expected);
+  });
+
+  it.each([
+    [['with apple = ']],
+    [['with apple = {seed: ']],
+    [['with apple = {seed: "se']],
+    [['with apple = {seed ']],
+    [['with apple = {seed co']],
+    [['with tags = ["a"], apple ']],
+    [['with apple = f({']],
+    [['with apple = {core: {size: 1}}']],
+    [['with tags = ["a"] # ap']],
+    [['with tags = {']],
+    // A key inside a primitive list's element — `tags` is `list[string]`, so
+    // its elements have no `fields:` to descend into.
+    [['with tags = [{']],
+    [['with bogus = {']],
+    [['with apple = {', '    seed: ', '    ']],
+    [['with apple = {', '    seed: "x"', '    ']],
+    [['with rows = [', '    {cell: "a"},', '    ']],
+    [['with tags = ["a"],', '    ']],
+    // An unclosed `{` swallows the next `with` line as dict content, so the
+    // cursor can't resolve a key there — degrade to nothing, not a wrong guess.
+    [['with apple = {', 'with rows = [']],
+  ])('`%j` suggests nothing', withLines => {
+    expect(at(...withLines)).toEqual([]);
+  });
+
+  it.each([['with grid = [['], ['with grid = [{']])(
+    'suggests nothing for a doubly-nested collection: %j',
+    withLine => {
+      // The `fields:` descent unwraps one level per key, so a list-of-list
+      // input resolves to no fields rather than mis-suggesting the inner ones.
+      const { source, line, character } = renderSource(
+        '@response_formats.deep',
+        [withLine]
+      );
+      expect(labelsAt(source, line, character)).toEqual([]);
+    }
+  );
+
+  it('resolves nested `fields:` through the longform render ref', () => {
+    const { source, line, character } = renderSource(
+      '@connection.messaging.response_formats.nested',
+      ['with apple = {core: {si']
+    );
+    expect(labelsAt(source, line, character)).toEqual(['size']);
+  });
+
+  // Complete at the end of `body`, written under the reasoning action binding.
+  const underBinding = (...body: string[]): string[] => {
+    const { source: rendered } = renderSource('@response_formats.nested', []);
+    const head = rendered.split('\n').slice(0, -2);
+    const lines = [...head, ...body];
+    const source = lines.join('\n');
+    return labelsAt(source, lines.length - 1, lines.at(-1)!.length);
+  };
+  const indent = (depth: number) => ' '.repeat(16 + depth * 4);
+
+  it('finds sibling `with` lines past a closing brace at column 0', () => {
+    const labels = underBinding(
+      `${indent(0)}when @connection.messaging`,
+      `${indent(1)}render: @response_formats.nested`,
+      `${indent(2)}with apple = {`,
+      `${indent(3)}seed: "x"`,
+      '}',
+      `${indent(2)}with `
+    );
+    expect(labels).toEqual(['rows', 'tags']);
+  });
+
+  it('excludes a malformed sibling `with` param (CST dedup)', () => {
+    // The render path dedups via the CST, so a value-less sibling binding
+    // should still drop `rows` from the top-level suggestions.
+    const labels = underBinding(
+      `${indent(0)}when @connection.messaging`,
+      `${indent(1)}render: @response_formats.nested`,
+      `${indent(2)}with rows =`,
+      `${indent(2)}with `
+    );
+    expect(labels).toEqual(['apple', 'tags']);
+  });
+
+  it('resolves a `render:` nested in an `if` under the `when`', () => {
+    const labels = underBinding(
+      `${indent(0)}when @connection.messaging`,
+      `${indent(1)}if @variables.x:`,
+      `${indent(2)}render: @response_formats.nested`,
+      `${indent(3)}with `
+    );
+    expect(labels).toEqual(['apple', 'rows', 'tags']);
+  });
+
+  it('leaves a binding-level `with` after a `when` block to the action', () => {
+    // The `Lookup` action declares no inputs, so the action path offers none.
+    const labels = underBinding(
+      `${indent(0)}when @connection.messaging`,
+      `${indent(1)}render: @response_formats.nested`,
+      `${indent(2)}with tags = []`,
+      `${indent(0)}with `
+    );
+    expect(labels).toEqual([]);
   });
 });

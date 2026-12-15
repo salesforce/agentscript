@@ -69,12 +69,10 @@ function resolveSelection(
       // Try to get the actions FieldType from topic schema
       const topicFieldType = rootSchema['topic'] ?? rootSchema['start_agent'];
       const topicSchema = topicFieldType?.schema as
-        | Record<string, FieldType>
-        | undefined;
+        Record<string, FieldType> | undefined;
       const actionsFieldType = topicSchema?.['actions'];
       const actionsSchema = actionsFieldType?.schema as
-        | Record<string, FieldType>
-        | undefined;
+        Record<string, FieldType> | undefined;
 
       if (actionsSchema) {
         const parts = selectedNodeId.split('-action-');

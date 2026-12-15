@@ -31,8 +31,7 @@ function decomposeAtRef(
 ): { namespace: string; property: string; nameNode: AstNodeLike } | null {
   if (expr.__kind !== 'MemberExpression') return null;
   const object = (expr as Record<string, unknown>).object as
-    | AstNodeLike
-    | undefined;
+    AstNodeLike | undefined;
   if (!object || object.__kind !== 'AtIdentifier') return null;
   const namespace = (object as unknown as { name: string }).name;
   const property = (expr as unknown as { property: string }).property;
@@ -145,16 +144,14 @@ function buildMoveDefaultAgentUserEdits(
   if (!ast) return null;
 
   const config = (ast as Record<string, unknown>).config as
-    | AstNodeLike
-    | undefined;
+    AstNodeLike | undefined;
   if (!config) return null;
 
   // Find the mapping_element CST node for the deprecated key. The diagnostic
   // range covers just the key id; its parent is the mapping_element holding
   // both key and value.
   const dauNode = (config as Record<string, unknown>).default_agent_user as
-    | AstNodeLike
-    | undefined;
+    AstNodeLike | undefined;
   const dauCst = dauNode?.__cst as CstMeta | undefined;
   if (!dauCst) return null;
 
@@ -198,8 +195,7 @@ function buildMoveDefaultAgentUserEdits(
   edits.push({ range: deleteRange, newText: '' });
 
   const access = (ast as Record<string, unknown>).access as
-    | AstNodeLike
-    | undefined;
+    AstNodeLike | undefined;
   const insertedField = `default_agent_user: ${valuePart}`;
 
   if (access) {
@@ -231,6 +227,62 @@ function buildMoveDefaultAgentUserEdits(
     });
   }
 
+  return edits;
+}
+
+/**
+ * Build the edits that replace a `run @actions.X` line with its deterministic
+ * equivalent. Only a bare `run` directly under `before_reasoning` or
+ * `after_reasoning` qualifies: a nested `with`/`set` body would be dropped, and
+ * the statement forms are not valid elsewhere (e.g. inside a reasoning action).
+ */
+function buildRunReplacementEdits(
+  source: string,
+  line: number,
+  replacement: string[]
+): TextEdit[] | null {
+  const lines = source.split('\n');
+  const text = lines[line];
+  const run = text?.match(/^(\s*)run\s+@actions\.\S+\s*$/);
+  if (!text || !run) return null;
+  const indent = run[1].length;
+  const indentOf = (l: string) => l.length - l.trimStart().length;
+
+  const next = lines.slice(line + 1).find(l => l.trim() !== '');
+  if (next !== undefined && indentOf(next) > indent) return null;
+
+  let parent: string | undefined;
+  let parentLine = line;
+  for (let i = line - 1; i >= 0 && parent === undefined; i--) {
+    if (lines[i].trim() !== '' && indentOf(lines[i]) < indent) {
+      parent = lines[i];
+      parentLine = i;
+    }
+  }
+  if (
+    !parent ||
+    !/^\s*(?:before|after)_reasoning:\s*(?:->)?\s*$/.test(parent)
+  ) {
+    return null;
+  }
+
+  // Bare keywords (`escalate`, `end_session`) only parse in a `->` procedure.
+  const needsArrow =
+    replacement.some(r => r === 'escalate' || r === 'end_session') &&
+    !parent.trimEnd().endsWith('->');
+  const edits: TextEdit[] = [
+    {
+      range: {
+        start: { line, character: indent },
+        end: { line, character: text.length },
+      },
+      newText: replacement.join(`\n${run[1]}`),
+    },
+  ];
+  if (needsArrow) {
+    const end = { line: parentLine, character: parent.trimEnd().length };
+    edits.push({ range: { start: end, end }, newText: ' ->' });
+  }
   return edits;
 }
 
@@ -302,8 +354,7 @@ export function provideCodeActions(
         const found = diagnostic.data?.found as string | undefined;
         const suggestion = diagnostic.data?.suggestion as string | undefined;
         const referenceName = diagnostic.data?.referenceName as
-          | string
-          | undefined;
+          string | undefined;
         if (!found || !suggestion || !referenceName) continue;
 
         const { start, end } = diagnostic.range;
@@ -366,11 +417,39 @@ export function provideCodeActions(
         });
       }
 
+      // Quick fix for `run` on a reasoning action: replace it with the
+      // deterministic statement(s) the lint pass computed.
+      if (diagnostic.code === 'subagent-unknown-action') {
+        const replacement: unknown = diagnostic.data?.replacement;
+        if (
+          !Array.isArray(replacement) ||
+          replacement.length === 0 ||
+          !replacement.every(r => typeof r === 'string')
+        ) {
+          continue;
+        }
+        const edits = buildRunReplacementEdits(
+          source,
+          diagnostic.range.start.line,
+          replacement
+        );
+        if (!edits) continue;
+        actions.push({
+          title:
+            replacement.length === 1
+              ? `Replace with '${replacement[0]}'`
+              : 'Replace with equivalent statements',
+          kind: CodeActionKind.QuickFix,
+          diagnostics: [diagnostic],
+          isPreferred: true,
+          edit: { changes: { [uri]: edits } },
+        });
+      }
+
       // Quick fix for unknown dialect — offer each available dialect
       if (diagnostic.code === 'unknown-dialect') {
         const availableNames = diagnostic.data?.availableNames as
-          | string[]
-          | undefined;
+          string[] | undefined;
         if (!availableNames) continue;
 
         for (const name of availableNames) {
@@ -488,11 +567,35 @@ export function provideCodeActions(
         });
       }
 
+      // Quick fix for `set` in @utils.setVariables — rewrite as a `with` clause
+      if (
+        diagnostic.code === 'set-variables-set-ellipsis' ||
+        diagnostic.code === 'set-variables-prefer-with'
+      ) {
+        const replacement = diagnostic.data?.replacement as
+          string[] | undefined;
+        const { start, end } = diagnostic.range;
+        if (!replacement?.length || start.line !== end.line) continue;
+
+        actions.push({
+          title: `Replace with '${replacement.join(' ')}'`,
+          kind: CodeActionKind.QuickFix,
+          diagnostics: [diagnostic],
+          isPreferred: true,
+          edit: {
+            changes: {
+              [uri]: [
+                { range: diagnostic.range, newText: replacement.join('\n') },
+              ],
+            },
+          },
+        });
+      }
+
       // Quick fix for version mismatch — offer each suggested version
       if (diagnostic.code === 'invalid-version') {
         const suggestedVersions = diagnostic.data?.suggestedVersions as
-          | string[]
-          | undefined;
+          string[] | undefined;
         if (!suggestedVersions || suggestedVersions.length === 0) continue;
 
         for (let i = 0; i < suggestedVersions.length; i++) {

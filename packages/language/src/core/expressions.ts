@@ -479,33 +479,107 @@ export class BinaryExpression extends ExpressionBase {
   }
 
   __emit(ctx: EmitContext): string {
-    const prec = binaryPrecedence(this.operator);
-    const left = emitOperand(this.left, ctx, prec);
-    const right = emitOperand(this.right, ctx, prec + 1, true);
-    return this.__group(`${left} ${this.operator} ${right}`);
+    // Emit the left spine iteratively (see `parse`): `emitOperand` on an
+    // ungrouped binary left operand would recurse once per chain link.
+    const spine: BinaryExpression[] = [this];
+    for (
+      let left = this.left;
+      left instanceof BinaryExpression && !left.__parenthesized;
+      left = left.left
+    ) {
+      spine.push(left);
+    }
+
+    const emitLink = (node: BinaryExpression, left: string) => {
+      const prec = binaryPrecedence(node.operator);
+      const right = emitOperand(node.right, ctx, prec + 1, true);
+      return node.__group(`${left} ${node.operator} ${right}`);
+    };
+    const bottom = spine[spine.length - 1];
+    let text = emitLink(
+      bottom,
+      emitOperand(bottom.left, ctx, binaryPrecedence(bottom.operator))
+    );
+    for (let i = spine.length - 2; i >= 0; i--) {
+      // Same grouping `emitOperand` applies to an ungrouped, non-trailing
+      // binary operand.
+      const child = spine[i + 1];
+      const prec = binaryPrecedence(spine[i].operator);
+      const loose =
+        binaryPrecedence(child.operator) < prec ||
+        endsInLooseUnary(child, prec);
+      text = emitLink(spine[i], loose ? `(${text})` : text);
+    }
+    return text;
   }
 
   static parse(
     node: SyntaxNode,
     parseExpr: (n: SyntaxNode) => Expression
   ): Parsed<BinaryExpression> {
-    const children = node.namedChildren;
-    const left = parseExpr(children[0]);
-    const right = parseExpr(children[1]);
-
-    const operators: BinaryOperator[] = ['+', '-', '*', '/', 'and', 'or'];
-    let operator: BinaryOperator = '+';
-    for (const child of node.children) {
-      if (child.isNamed) continue;
-      const matched = operators.find(op => op === child.text);
-      if (matched) {
-        operator = matched;
-        break;
-      }
+    // Binary operators are left-associative, so `a or b or c` nests down the
+    // left operand: ((a or b) or c). Walk that spine iteratively — recursing
+    // once per operand overflows the stack on chains of a few thousand terms.
+    const spine = [node];
+    for (let n = leftBinaryOperand(node); n; n = leftBinaryOperand(n)) {
+      spine.push(n);
     }
 
-    return withCst(new BinaryExpression(left, operator, right), node);
+    // Build bottom-up, parsing operands in the same left-to-right order as
+    // the recursive form.
+    const build = (n: SyntaxNode, left: Expression) =>
+      withCst(
+        new BinaryExpression(
+          left,
+          binaryOperator(n),
+          parseExpr(n.namedChildren[1])
+        ),
+        n
+      );
+    let left = parseExpr(spine[spine.length - 1].namedChildren[0]);
+    for (let i = spine.length - 1; i > 0; i--) left = build(spine[i], left);
+    return build(node, left);
   }
+}
+
+const BINARY_OPERATORS: readonly BinaryOperator[] = [
+  '+',
+  '-',
+  '*',
+  '/',
+  'and',
+  'or',
+];
+
+function binaryOperator(node: SyntaxNode): BinaryOperator {
+  for (const child of node.children) {
+    if (child.isNamed) continue;
+    const matched = BINARY_OPERATORS.find(op => op === child.text);
+    if (matched) return matched;
+  }
+  return '+';
+}
+
+/**
+ * The left operand of a `binary_expression` when it is itself a
+ * `binary_expression` behind plain `expression` wrappers — the nodes
+ * `Dialect.parseExpression` would unwrap straight through. Anything else
+ * (parentheses, ERROR/MISSING nodes, other expression kinds) ends the spine
+ * and is parsed normally.
+ */
+function leftBinaryOperand(node: SyntaxNode): SyntaxNode | undefined {
+  let left: SyntaxNode | undefined = node.namedChildren[0];
+  while (
+    left?.type === 'expression' &&
+    !left.isMissing &&
+    !left.isError &&
+    left.namedChildren.length > 0
+  ) {
+    left = left.namedChildren[0];
+  }
+  return left?.type === 'binary_expression' && !left.isMissing && !left.isError
+    ? left
+    : undefined;
 }
 
 export type UnaryOperator = 'not' | '+' | '-';
@@ -546,14 +620,7 @@ export class UnaryExpression extends ExpressionBase {
 }
 
 export type ComparisonOperator =
-  | '=='
-  | '!='
-  | '<'
-  | '>'
-  | '<='
-  | '>='
-  | 'is'
-  | 'is not';
+  '==' | '!=' | '<' | '>' | '<=' | '>=' | 'is' | 'is not';
 
 export class ComparisonExpression extends ExpressionBase {
   static readonly kind = 'ComparisonExpression' as const;

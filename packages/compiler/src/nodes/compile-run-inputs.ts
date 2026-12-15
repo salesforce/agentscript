@@ -10,14 +10,12 @@ import {
   SetClause,
   Ellipsis,
   decomposeAtMemberExpression,
-  forEachExpressionChild,
-  isAstNodeLike,
+  walkAstExpressions,
 } from '@agentscript/language';
 import {
   RUN_UTILS_CODE,
   SUBAGENT_UNKNOWN_ACTION_CODE,
   runUtilsMessage,
-  subagentUnknownActionMessage,
 } from '@agentscript/agentscript-dialect';
 import type { RunStatement } from '@agentscript/language';
 import { toRange } from '@agentscript/types';
@@ -49,12 +47,11 @@ export function resolveRunTarget(
     ctx,
     'action target'
   );
-  if (target && ctx.reasoningOnlyActionNames.has(target)) {
-    ctx.error(
-      subagentUnknownActionMessage(target),
-      range,
-      SUBAGENT_UNKNOWN_ACTION_CODE
-    );
+  const reasoningOnly = target
+    ? ctx.reasoningOnlyActions.get(target)
+    : undefined;
+  if (reasoningOnly) {
+    ctx.error(reasoningOnly.message, range, SUBAGENT_UNKNOWN_ACTION_CODE);
     return undefined;
   }
   return target;
@@ -140,13 +137,15 @@ export function compileDeterministicRunInputs(
   return { boundInputs, stateUpdates };
 }
 
-/** The first `...` in `expr`, whether it is `expr` itself or nested inside it. */
+/**
+ * The first `...` in `expr`, whether it is `expr` itself or nested inside it.
+ * Walks iteratively (in source order): a long `a or b or c ...` chain nests one
+ * level per operand.
+ */
 function findEllipsis(expr: unknown): Ellipsis | undefined {
-  if (expr instanceof Ellipsis) return expr;
-  if (!isAstNodeLike(expr)) return undefined;
   let found: Ellipsis | undefined;
-  forEachExpressionChild(expr, child => {
-    found ??= findEllipsis(child);
+  walkAstExpressions(expr, node => {
+    if (!found && node instanceof Ellipsis) found = node;
   });
   return found;
 }

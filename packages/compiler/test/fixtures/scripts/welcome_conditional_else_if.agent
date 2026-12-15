@@ -1,0 +1,32 @@
+# Conditional welcome message with if / else if / else and shared lines
+system:
+    instructions: "You are a support agent for an online store."
+    messages:
+        welcome: ->
+            | Welcome to the store.
+            if @system_variables.current_modality == "voice":
+                | Thanks for calling.
+                | Say "agent" at any time to reach a person.
+            else if @system_variables.current_connection == "ecv2":
+                | Hi {!@variables.customer_name}!
+            else:
+                | Hello!
+            | How can I help you today?
+        error: "Sorry, something went wrong. Please try again."
+
+config:
+    agent_type: "AgentforceServiceAgent"
+    developer_name: "Welcome_Else_If_Agent"
+    description: "Agent with a welcome message that depends on the modality and connection"
+    default_agent_user: "x@y.com"
+
+variables:
+    customer_name: linked string
+        source: @MessagingEndUser.ContactId
+        description: "The customer's name, sourced from the messaging session"
+
+start_agent main:
+    description: "Help the customer with their request"
+    reasoning:
+        instructions: ->
+            | Help the customer with their request

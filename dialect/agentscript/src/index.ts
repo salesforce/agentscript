@@ -55,6 +55,10 @@ export {
   SystemInstructionValue,
   type SystemInstructionValue as SystemInstructionValueType,
 } from './system-instruction-value.js';
+export {
+  WelcomeMessageValue,
+  type WelcomeMessageValue as WelcomeMessageValueType,
+} from './welcome-message-value.js';
 
 export type { AgentScriptSchema as AgentScriptSchemaType } from './schema.js';
 export {
@@ -132,10 +136,12 @@ export {
   connectedAgentOutputTypeCheckRule,
   parseFormatRef,
   validateStatements,
+  collectSetVariablesTargets,
   instructionTemplateSyntaxPass,
+  gbaOnlyBlocksPass,
   runUtilsMessage,
-  subagentUnknownActionMessage,
-  reasoningOnlyActionNames,
+  reasoningOnlyActions,
+  type ReasoningOnlyAction,
   RUN_UTILS_CODE,
   SUBAGENT_UNKNOWN_ACTION_CODE,
 } from './lint/passes/index.js';
@@ -155,6 +161,7 @@ export type {
   ActionInvocation,
   ActionIoIssue,
   InstructionTemplateSyntaxOptions,
+  GbaOnlyBlocksOptions,
 } from './lint/passes/index.js';
 
 export { createLintEngine } from './lint/index.js';

@@ -191,8 +191,7 @@ export function applyDagreOverviewLayout(
   // Extract positions (dagre returns center coords → convert to top-left)
   const positionedNodes = nodes.map(node => {
     const dn = g.node(node.id) as
-      | { x: number; y: number; width: number; height: number }
-      | undefined;
+      { x: number; y: number; width: number; height: number } | undefined;
     return {
       ...node,
       position: {
@@ -348,11 +347,9 @@ export function applyDagreDetailLayout(
 
     // Detect cross-group boundary (different groupId on source vs target)
     const sourceGroup = nodeMap.get(edge.source)?.data.groupId as
-      | string
-      | undefined;
+      string | undefined;
     const targetGroup = nodeMap.get(edge.target)?.data.groupId as
-      | string
-      | undefined;
+      string | undefined;
     const isCrossGroup = sourceGroup !== targetGroup;
 
     let weight = 1;
@@ -483,8 +480,7 @@ export function applyDagreDetailLayout(
 
   for (const nodeId of g.nodes()) {
     const dn = g.node(nodeId) as
-      | { x: number; y: number; width: number; height: number }
-      | undefined;
+      { x: number; y: number; width: number; height: number } | undefined;
     if (!dn) continue;
     absPositions.set(nodeId, {
       x: dn.x - dn.width / 2,

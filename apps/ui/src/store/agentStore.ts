@@ -183,9 +183,7 @@ export const useAgentStore = create<AgentStore>()(
         }
 
         const typedPersisted = persistedState as
-          | PersistedState
-          | null
-          | undefined;
+          PersistedState | null | undefined;
         if (!typedPersisted?.agents) return currentState;
 
         const agents = Object.fromEntries(

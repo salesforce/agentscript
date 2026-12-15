@@ -46,7 +46,7 @@ import {
 import { DiagnosticSeverity } from '@agentscript/types';
 import { extractStringValue, getFieldLineRange } from '../utils.js';
 
-/** Supported reference schemes for memory prompt fields (grows over time). */
+/** Supported reference schemes for memory prompt fields. */
 export const VALID_SCHEMES = ['prompt'] as const;
 const VALID_SCHEME_SET = new Set<string>(VALID_SCHEMES);
 

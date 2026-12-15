@@ -90,6 +90,7 @@ import { prescanDiscriminantValue } from './discriminant.js';
 import {
   collectAllCstDiagnostics,
   missingNodeRange,
+  strayStatementDiagnostic,
 } from './cst-diagnostics.js';
 
 export type { DiscriminantConfig };
@@ -144,6 +145,15 @@ function scalarValueText(value: unknown): string | undefined {
     return value.content.trim();
   }
   return undefined;
+}
+
+/** Checks whether a field is a real Block factory; a TypeDescriptor is Block-kind but isn't one. */
+function isBlockFactory(fieldType: FieldType): boolean {
+  return (
+    fieldType.__fieldKind === 'Block' &&
+    typeof (fieldType as { fromParsedFields?: unknown }).fromParsedFields ===
+      'function'
+  );
 }
 
 /** Extract the key's source range from a mapping_element CST node. */
@@ -227,7 +237,10 @@ export class Dialect {
       }
     }
 
-    const result = this.parseMappingElements(elements, schema, effectiveNode);
+    // Statements don't belong at the root: preserve them, which keeps and warns.
+    const result = this.parseMappingElements(elements, schema, effectiveNode, {
+      preserveOrphanedStatements: true,
+    });
 
     // When the document is degenerate:
     // 1. Root is ERROR (e.g., "->", "run") — no source_file wrapper
@@ -344,6 +357,7 @@ export class Dialect {
     schema: T,
     extraElements?: SyntaxNode[],
     options?: {
+      /** Keep stray statements in place as ErrorBlocks and warn on them. */
       preserveOrphanedStatements?: boolean;
       discriminant?: DiscriminantConfig;
     }
@@ -351,35 +365,12 @@ export class Dialect {
     const elements = extraElements
       ? [...node.namedChildren, ...extraElements]
       : node.namedChildren;
-    const result = this.parseMappingElements(
-      elements,
-      schema,
-      node,
-      options?.discriminant
-    );
-
-    // Preserve orphaned statement nodes (run_statement, if_statement, etc.)
-    // that parser error recovery pushed out of their procedure context
-    // into this mapping. These are skipped by parseMappingElements because
-    // parseBlockContent normally handles them, but parseMapping callers
-    // (NamedBlock.parseMapping, root parse) don't use parseBlockContent.
-    // Callers that also use parseStatementNodes (parseBlockContent) pass
-    // preserveOrphanedStatements: false to avoid duplication.
-    if (options?.preserveOrphanedStatements !== false) {
-      const childArr = (result.value as Record<string, unknown>).__children as
-        | BlockChild[]
-        | undefined;
-      if (Array.isArray(childArr)) {
-        for (const element of elements) {
-          if (element.type in statementParsers) {
-            const errBlock = errorBlockFromNode(element);
-            if (errBlock) childArr.push(errBlock);
-          }
-        }
-      }
-    }
-
-    return result;
+    return this.parseMappingElements(elements, schema, node, {
+      discriminant: options?.discriminant,
+      // Callers that also use parseStatementNodes (parseBlockContent) pass
+      // preserveOrphanedStatements: false to avoid duplication.
+      preserveOrphanedStatements: options?.preserveOrphanedStatements !== false,
+    });
   }
 
   /**
@@ -391,8 +382,13 @@ export class Dialect {
     elements: SyntaxNode[],
     schema: T,
     cstNode: SyntaxNode,
-    discriminant?: DiscriminantConfig
+    options?: {
+      discriminant?: DiscriminantConfig;
+      /** Keep stray statements in place as ErrorBlocks and warn on them. */
+      preserveOrphanedStatements?: boolean;
+    }
   ): ParseResult<InferFields<T>> {
+    const discriminant = options?.discriminant;
     // -- Discriminant pre-scan: resolve variant schema before main loop --
     let effectiveSchema: T = schema;
     const discriminantDiags: Diagnostic[] = [];
@@ -469,8 +465,12 @@ export class Dialect {
     // match nested fields -- suppress unknown-block warnings
     const insideError = cstNode.type === 'ERROR';
 
+    // Error recovery can leave a Block's body as later siblings, which the Block adopts or drops: skip those.
+    const consumedByField = new Set<SyntaxNode>();
+
     for (let elementIndex = 0; elementIndex < elements.length; elementIndex++) {
       const element = elements[elementIndex];
+      if (consumedByField.has(element)) continue;
       if (element.type === 'comment') {
         attacher.pushLeadingNode(element);
         continue;
@@ -539,6 +539,22 @@ export class Dialect {
       }
 
       if (element.type !== 'mapping_element') {
+        if (
+          options?.preserveOrphanedStatements &&
+          element.type in statementParsers
+        ) {
+          // Orphaned statement nodes (run_statement, if_statement, etc.)
+          // that parser error recovery pushed out of their procedure context
+          // into this mapping: keep in place, warn unless an ERROR already reports it.
+          const errBlock = errorBlockFromNode(element);
+          if (errBlock) {
+            // Pending comments were written above the statement: push them first.
+            if (attacher.hasPending) attacher.drainAsErrorBlocks(children);
+            children.push(errBlock);
+            if (!insideError) dc.add(strayStatementDiagnostic(element));
+          }
+          continue;
+        }
         // Skip known statement types, comments, and structural nodes that
         // are part of mapping_element internals (key, colinear_value, etc.)
         if (
@@ -565,7 +581,11 @@ export class Dialect {
       const dedentedCommentsForNextField: Comment[] = [];
 
       const [typeId, nameId] = this.getKeyIds(element);
-      const rawFieldType = schema[typeId];
+      // Own properties only: an authored key such as `constructor` or
+      // `toString` must not resolve to an inherited Object.prototype member.
+      const rawFieldType = Object.hasOwn(schema, typeId)
+        ? schema[typeId]
+        : undefined;
       let fieldType: FieldType | undefined = Array.isArray(rawFieldType)
         ? rawFieldType[0]
         : rawFieldType;
@@ -886,9 +906,7 @@ export class Dialect {
           const expectsMapping =
             kind === 'TypedMap' ||
             kind === 'Collection' ||
-            (kind === 'Block' &&
-              typeof (fieldType as { fromParsedFields?: unknown })
-                .fromParsedFields === 'function');
+            isBlockFactory(fieldType);
           // colinearValue = inline value after the colon (`key: "x"`).
           // An `atom` block_value = indented bare scalar (`key:\n    "x"`).
           const isScalarValue =
@@ -934,13 +952,20 @@ export class Dialect {
             // Only adopt elements that are indented at or deeper than the
             // block body's children (bodyColumn), to avoid grabbing siblings
             // at the same indent as the block key.
+            // Only Blocks keep adopted statements (a TypeDescriptor drops them): adopt into Blocks, keep the rest here.
             const bodyColumn = valueNode.startCol;
+            const isStatement = (c: SyntaxNode) => c.type in statementParsers;
             const adopted = result.adopted.filter(
-              c => c.startCol >= bodyColumn
+              c =>
+                c.startCol >= bodyColumn &&
+                (isBlockFactory(fieldType) || !isStatement(c))
             );
             if (adopted.length > 0) {
               adoptedElements = adopted;
-              elementIndex = result.newIndex;
+              for (const c of result.adopted) {
+                if (adopted.includes(c) || !isStatement(c))
+                  consumedByField.add(c);
+              }
             }
           }
         }

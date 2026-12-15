@@ -12,6 +12,7 @@ import type {
   Schema,
   NamedBlockEntryType,
   GlobalScopeMember,
+  SyntaxNode,
 } from '../types.js';
 import type { NamedMap } from '../named-map.js';
 import {
@@ -24,6 +25,7 @@ import {
   hasDiscriminant,
   isGlobalScopeListMember,
   resolveFieldType,
+  getKeyText,
 } from '../types.js';
 import { generateFieldSnippet } from './snippet-gen.js';
 import {
@@ -1397,33 +1399,41 @@ export function getNodeMemberAccessCompletions(
  * - Reasoning action binding: `binding_name: @ns.action` with `with` indented underneath.
  * - Run statement: `run @ns.action` with `with` indented underneath.
  * - Render clause: `render: @…response_formats.<name>` with `with` indented
- *   underneath — suggests the response format's top-level input names.
+ *   underneath — suggests the response format's input names, or a nested
+ *   input's declared fields at a key inside an inline `{...}` value.
  *
- * Returns an empty array if the cursor is not on a `with` line or no action
- * definition with inputs can be resolved.
+ * Returns an empty array if the cursor is not at a `with` param (or, under
+ * `render:`, a nested key) or no definition with inputs can be resolved.
  */
 export function getWithCompletions(
   ast: AstRoot,
   line: number,
-  _character: number,
+  character: number,
   ctx: SchemaContext,
   source: string
 ): CompletionCandidate[] {
   const lines = source.split('\n');
   const currentLine = lines[line] ?? '';
 
+  // A `with` nested under a `render:` clause binds the response format's
+  // inputs, not an action's. Resolve those first; a null result means the
+  // `with` isn't in a render body, so fall through to the action path below.
+  const renderInputs = renderWithInputCandidates(
+    ast,
+    line,
+    character,
+    ctx,
+    lines
+  );
+  if (renderInputs) return renderInputs;
+
   // Guard: only activate when the cursor is on a line that starts with
   // `with` followed by an optional partial parameter name.
   // Examples that match: "        with ", "        with ord"
   // Examples that don't: "        with order_number = value", "set x = 1"
-  const withMatch = currentLine.match(/^\s+with\s+(\w*)$/);
-  if (!withMatch) return [];
-
-  // A `with` nested under a `render:` clause binds the response format's
-  // inputs, not an action's. Resolve those first; a null result means the
-  // `with` isn't in a render body, so fall through to the action path below.
-  const renderInputs = renderWithInputCandidates(ast, line, ctx, lines);
-  if (renderInputs) return renderInputs;
+  // Drop a trailing CR so the `$` anchor holds on CRLF documents; the render
+  // path above is already CR-robust, so this keeps both paths consistent.
+  if (!/^\s+with\s+\w*$/.test(currentLine.replace(/\r$/, ''))) return [];
 
   // Step 1: Walk up source lines by indentation to find the enclosing
   // action reference — either `run @actions.X` or `binding: @actions.X`.
@@ -1438,7 +1448,7 @@ export function getWithCompletions(
   const scope = findEnclosingScope(
     ast,
     line,
-    _character,
+    character,
     undefined,
     source,
     ctx
@@ -1485,68 +1495,318 @@ export function getWithCompletions(
   return candidates;
 }
 
-const RENDER_SHORTFORM_RE = /^render:\s*@response_formats\.([\w-]+)/;
-const RENDER_LONGFORM_RE =
-  /^render:\s*@connection\.([\w-]+)\.response_formats\.([\w-]+)/;
+// `with` plus whitespace or the line end — the shape of any `with` clause line,
+// bound or not. `\b` would also match `with-foo:`, a key, not a `with` clause.
+const WITH_LINE_RE = /^with(\s|$)/;
 
 /**
- * Candidates for a `with` clause nested under a `render:` — the top-level
- * input names of the referenced response format, minus those already bound.
+ * True when the line is a `with` clause or a continuation line of its
+ * multi-line value, where no field keyword is valid.
+ */
+export function isInWithClause(source: string, line: number): boolean {
+  const lines = source.split('\n');
+  if (WITH_LINE_RE.test((lines[line] ?? '').trimStart())) return true;
+  // Check indent parents too, since only continuations nest under a `with`.
+  for (const { trimmed } of walkParentsByIndent(lines, line)) {
+    if (WITH_LINE_RE.test(trimmed)) return true;
+  }
+  return false;
+}
+
+// A `render:` clause line, leading indent and all, so it can test a raw line
+// without an allocating `trimStart` on the per-keystroke prefix scan. `:`
+// distinguishes it from the bare-`render` keyword (`RENDER_RE`) and from prose
+// that merely starts with "render".
+const RENDER_CLAUSE_RE = /^\s*render:/;
+
+// The connection segment is optional: present in the longform
+// `@connection.X.response_formats.Y`, absent in the shortform.
+const RENDER_FORMAT_RE =
+  /^render:\s*@(?:connection\.([\w-]+)\.)?response_formats\.([\w-]+)/;
+
+/**
+ * Candidates for a `with` clause nested under a `render:` — the input names
+ * (or, inside an inline dict, a nested input's `fields:`) of the referenced
+ * response format, minus those already bound.
  *
- * Returns null when the `with` line's immediate parent isn't a `render:`
- * clause (so the caller falls back to action-binding resolution). Returns an
- * empty array when it IS a render body but nothing resolves — an unknown or
- * built-in primitive format (which has no inputs), or a connection that can't
- * be resolved — so the caller does not misread it as an action `with`.
- *
- * The connection comes from the ref itself for the longform
- * `@connection.X.response_formats.Y`, and from the enclosing
- * `when @connection.X` block for the shortform `@response_formats.Y`.
+ * Returns null when the cursor isn't in a `render:` body, so the caller falls
+ * back to action-binding resolution. Returns an empty array when it is but
+ * the cursor isn't at a key or nothing resolves — e.g. a built-in primitive
+ * format, which has no inputs — so the caller does not misread it as an
+ * action `with`.
  */
 function renderWithInputCandidates(
   ast: AstRoot,
   line: number,
+  character: number,
   ctx: SchemaContext,
   lines: string[]
 ): CompletionCandidate[] | null {
-  const parents = walkParentsByIndent(lines, line);
-  const parent = parents.next().value;
-  if (!parent) return null;
-
-  const longform = parent.trimmed.match(RENDER_LONGFORM_RE);
-  const shortform = parent.trimmed.match(RENDER_SHORTFORM_RE);
-  if (!longform && !shortform) return null;
-
-  let connection: string | undefined;
-  let formatName: string;
-  if (longform) {
-    connection = longform[1];
-    formatName = longform[2];
-  } else {
-    formatName = shortform![1];
-    // Shortform inherits its connection from the enclosing `when @connection.X`
-    // — keep walking the same parent chain to find it.
-    for (const ancestor of parents) {
-      const when = ancestor.trimmed.match(WHEN_CONNECTION_RE);
-      if (when) {
-        connection = when[1];
-        break;
-      }
+  // Skip the CST walk when no `render:` line precedes the cursor, since a
+  // render `with` always sits below one. Indentation can't bound the search
+  // (a render body may hold a `}` dedented to column 0), so scan the prefix;
+  // the enclosing-render check below is authoritative, this only trims work.
+  let hasRenderAbove = false;
+  for (let l = line; l >= 0; l--) {
+    if (RENDER_CLAUSE_RE.test(lines[l] ?? '')) {
+      hasRenderAbove = true;
+      break;
     }
   }
-  if (!connection) return [];
+  if (!hasRenderAbove) return null;
 
-  const entry = resolveEntryAtRoot(ast, 'connection', connection, ctx);
+  const lastTyped = findLastTypedNode(ast.__cst.node, lines, line, character);
+  const render = findAncestor(lastTyped?.node, 'render_statement');
+  if (!lastTyped || !render) return null;
+
+  const position = findKeyPosition(lastTyped, line, character);
+  if (!position) return [];
+
+  // Resolve the response format's `inputs:`. The connection comes from the ref
+  // itself for the longform, and from the enclosing `when @connection.X` block
+  // for the shortform, which omits it.
+  const ref = render.text.match(RENDER_FORMAT_RE);
+  const formatName = ref?.[2];
+  const connection =
+    ref?.[1] ??
+    findAncestor(render, 'when_statement')?.text.match(WHEN_CONNECTION_RE)?.[1];
+  const entry =
+    formatName && connection
+      ? resolveEntryAtRoot(ast, 'connection', connection, ctx)
+      : undefined;
   const formats = entry?.response_formats;
-  if (!isNamedMap(formats)) return [];
-  const formatNode = formats.get(formatName);
-  if (!isAstNodeLike(formatNode)) return [];
+  const format =
+    isNamedMap(formats) && formatName ? formats.get(formatName) : undefined;
+
+  // Descend one `fields:` level per key, as a list's items share its fields.
+  // Read `fields:` directly or off a list element, as the agentforce dialect's
+  // `resolveFieldsMap` (not importable here) does. One unwrap per key, so a
+  // doubly-nested collection (list of list of object) resolves to no fields and
+  // yields nothing — it never mis-suggests.
+  let fields: unknown = isAstNodeLike(format) ? format.inputs : undefined;
+  for (const key of position.path) {
+    const props = isNamedMap(fields)
+      ? readProperties(fields.get(key))
+      : undefined;
+    const typeProps = readProperties(props?.type);
+    const nested =
+      typeProps?.fields ?? readProperties(typeProps?.value)?.fields;
+    fields = isNamedMap(nested) ? nested : undefined;
+  }
 
   const candidates: CompletionCandidate[] = [];
-  collectMapCandidates(formatNode.inputs, candidates);
+  collectMapCandidates(fields, candidates);
+  return candidates.filter(c => !position.boundKeys.includes(c.name));
+}
 
-  const bound = collectBoundWithParams(lines, line);
-  return candidates.filter(c => !bound.has(c.name));
+/** Return the `properties` block of an AST node, if it has one. */
+function readProperties(node: unknown): AstNodeLike | undefined {
+  return isAstNodeLike(node)
+    ? (node.properties as AstNodeLike | undefined)
+    : undefined;
+}
+
+// Node types that no key can follow, so the cursor isn't at a key after one.
+const NON_KEY_PRECEDERS = new Set(['}', ':', '=', 'comment']);
+
+/** A CST node at the last typed character, and that character's position. */
+interface TypedNode {
+  line: number;
+  character: number;
+  node: SyntaxNode;
+}
+
+/**
+ * Locate the `with` param or dict key the cursor is typing, across lines in
+ * open brackets: the keys leading to it, and the keys already bound beside
+ * it — in its dict, or by any `with` in its block at the top level.
+ *
+ * Returns null when the cursor can't start a key.
+ */
+function findKeyPosition(
+  lastTyped: TypedNode,
+  line: number,
+  character: number
+): { path: string[]; boundKeys: string[] } | null {
+  const lastNode = lastTyped.node;
+  // Reject `}`, `:`, `=`, or a comment, since no key can follow them.
+  if (NON_KEY_PRECEDERS.has(lastNode.type)) return null;
+  // True when whitespace sits between the last typed node and the cursor:
+  // `lastTyped.character` is the line's trimmed-end column, so a later line or a
+  // larger cursor column means a gap follows the last key character (`{seed `).
+  const afterWhitespace =
+    lastTyped.line < line || lastTyped.character < character;
+
+  // Climb to the innermost dict or `with`, noting the key or param being typed.
+  // An `expression` on the way up is a value position, where no key completes —
+  // the grammar wraps a complete `with`/dict RHS value in one.
+  let partial: SyntaxNode | undefined;
+  let container: SyntaxNode | null = lastNode;
+  while (
+    container &&
+    container.type !== 'dictionary' &&
+    container.type !== 'with_statement'
+  ) {
+    if (container.type === 'expression') return null;
+    // A `with` param has no distinct node type — it's an `id`/`string` in the
+    // statement's `param` field — so recognize it by span-membership there.
+    const isParam =
+      container.parent?.type === 'with_statement' &&
+      container.parent
+        .childrenForFieldName('param')
+        .some(param => sameSpan(param, container!));
+    if (container.type === 'key' || isParam) partial = container;
+    container = container.parent;
+  }
+
+  // Reject crossing a line outside a dict, since newlines end statements there.
+  if (lastTyped.line < line && container?.type !== 'dictionary') return null;
+  // Accept a bare `with `, which parses as an ERROR holding just the keyword.
+  if (!container) {
+    if (lastNode.text !== 'with' || !afterWhitespace) return null;
+    const block = findAncestor(lastNode, 'procedure');
+    return { path: [], boundKeys: collectBlockParams(block).map(readKeyName) };
+  }
+  // Reject whitespace after or in a key, since it ends the key (`{seed co`).
+  if (partial && (afterWhitespace || /\s/.test(partial.text))) return null;
+
+  // Build the key path from the container up to its `with_statement`, one entry
+  // per enclosing dict key or `with` param, outermost first.
+  const path: string[] = [];
+  let node = container;
+  while (node.type !== 'with_statement') {
+    const parent = node.parent;
+    if (!parent) return null;
+    if (parent.type === 'dictionary_pair') {
+      const key = parent.childForFieldName('key');
+      if (!key) return null;
+      path.unshift(readKeyName(key));
+    } else if (parent.type === 'with_statement') {
+      // Pair the value with the nearest param to its left. Pairing by ordinal
+      // across the separate param/value lists would desync under error
+      // recovery, where a value-less binding (`with a =, b = {`) drops a value.
+      const value = node;
+      const param = parent
+        .childrenForFieldName('param')
+        .filter(p => startsBefore(p, value))
+        .at(-1);
+      if (!param) return null;
+      path.unshift(readKeyName(param));
+    } else if (parent.type === 'call_expression') {
+      return null; // Skip call arguments, whose keys belong to the call.
+    }
+    node = parent;
+  }
+
+  // Exclude keys already bound beside the cursor — dict siblings, else the
+  // enclosing block's `with` params.
+  const siblings =
+    container.type === 'dictionary'
+      ? container.namedChildren
+          .filter(child => child.type === 'dictionary_pair')
+          .flatMap(pair => pair.childForFieldName('key') ?? [])
+      : collectBlockParams(container.parent);
+  const boundKeys = siblings
+    .filter(key => !partial || !sameSpan(key, partial))
+    .map(readKeyName);
+  return { path, boundKeys };
+}
+
+// Collect the params of every `with` statement in a block. The render path
+// dedups through these CST param nodes, since it already holds a resolved block.
+function collectBlockParams(block: SyntaxNode | null): SyntaxNode[] {
+  return (block?.namedChildren ?? [])
+    .filter(statement => statement.type === 'with_statement')
+    .flatMap(statement => statement.childrenForFieldName('param'));
+}
+
+/**
+ * Find the CST node at the last non-whitespace character before a position,
+ * scanning back across lines, since whitespace has no node.
+ *
+ * Returns null when only whitespace precedes the position.
+ */
+function findLastTypedNode(
+  root: SyntaxNode,
+  lines: string[],
+  line: number,
+  character: number
+): TypedNode | null {
+  for (let l = line; l >= 0; l--) {
+    const text = l === line ? (lines[l] ?? '').slice(0, character) : lines[l];
+    const typedLength = text.trimEnd().length;
+    if (!typedLength) continue;
+    const node = findNodeAt(root, l, typedLength);
+    // Look before a comment on an earlier line, since it doesn't end a dict.
+    if (node?.type === 'comment' && l < line) {
+      return findLastTypedNode(root, lines, node.startRow, node.startCol);
+    }
+    return node ? { line: l, character: typedLength, node } : null;
+  }
+  return null;
+}
+
+/** Find the nearest node of a type among a CST node and its ancestors. */
+function findAncestor(
+  node: SyntaxNode | null | undefined,
+  type: string
+): SyntaxNode | null {
+  for (let n = node; n; n = n.parent) if (n.type === type) return n;
+  return null;
+}
+
+// Compare nodes by source span, not object identity: the tree-sitter/WASM
+// adapters re-wrap on every `.parent`/`childForFieldName`, so the same node
+// read two ways is two instances. Spans are stable across every backend.
+function sameSpan(a: SyntaxNode, b: SyntaxNode): boolean {
+  return (
+    a.startRow === b.startRow &&
+    a.startCol === b.startCol &&
+    a.endRow === b.endRow &&
+    a.endCol === b.endCol
+  );
+}
+
+/** True when `a` begins strictly before `b` in the source. */
+function startsBefore(a: SyntaxNode, b: SyntaxNode): boolean {
+  return (
+    a.startRow < b.startRow ||
+    (a.startRow === b.startRow && a.startCol < b.startCol)
+  );
+}
+
+/**
+ * Find the deepest CST node spanning a position, earliest child first.
+ *
+ * Counts a node's end as inside it, unlike hover-resolver's `findNodeAtPosition`.
+ */
+function findNodeAt(
+  node: SyntaxNode,
+  line: number,
+  character: number
+): SyntaxNode | null {
+  const coversStart =
+    node.startRow < line ||
+    (node.startRow === line && node.startCol <= character);
+  const endsAfter =
+    node.endRow > line || (node.endRow === line && node.endCol >= character);
+  if (!coversStart || !endsAfter) return null;
+
+  for (const child of node.children) {
+    const found = findNodeAt(child, line, character);
+    if (found) return found;
+  }
+  return node;
+}
+
+/** Read the name a key or param node spells, without a string key's quotes. */
+function readKeyName(node: SyntaxNode): string {
+  // Unwrap a dict `key` node to its name, as `DictLiteral.parse` does.
+  const name =
+    node.type === 'key' && node.namedChildren.length > 0
+      ? node.namedChildren[0]
+      : node;
+  return getKeyText(name);
 }
 
 /**

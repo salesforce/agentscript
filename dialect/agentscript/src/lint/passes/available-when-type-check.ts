@@ -72,8 +72,7 @@ export function availableWhenTypeCheckRule(): LintPass {
         }
 
         const cst = (condition as Record<string, unknown>).__cst as
-          | CstMeta
-          | undefined;
+          CstMeta | undefined;
         if (!cst) continue;
 
         attachDiagnostic(

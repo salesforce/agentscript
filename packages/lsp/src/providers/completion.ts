@@ -20,6 +20,7 @@ import {
   getNodeMemberAccessCompletions,
   getValueCompletions,
   getWithCompletions,
+  isInWithClause,
   getWhenRenderCompletions,
   getShowAndReturnCompletions,
   getResponseFormatCompletions,
@@ -126,6 +127,40 @@ export function provideCompletion(
       },
       sortText: String(idx).padStart(4, '0'),
     });
+
+    // ── `with` parameter name completions ──────────────────────────
+    //
+    // On a `with` line, suggest the referenced action's input params (or, under
+    // a `render:` clause, the response format's inputs or a nested input's
+    // fields). `getWithCompletions` owns the resolution and returns empty when
+    // the cursor isn't at a `with` param, so we fall through.
+    //
+    // Run before the `:` value branch, since a render dict key can share a line
+    // with an earlier `:` (`{seed: "x", co`) that would otherwise route there.
+    const withCandidates = getWithCompletions(
+      ast,
+      line,
+      character,
+      schemaContext,
+      state.source
+    );
+    if (withCandidates.length > 0) {
+      // Replace only the partial the user has typed (`with ord` → "ord"). Word
+      // characters only, so a leading quote (`{"se`) stays put — keys here are
+      // completed unquoted.
+      const inputPartial = textBeforeCursor.match(/\w*$/)![0];
+      return {
+        isIncomplete: false,
+        items: withCandidates.map((candidate, idx) =>
+          toItem(
+            candidate,
+            idx,
+            character - inputPartial.length,
+            candidate.documentation
+          )
+        ),
+      };
+    }
 
     // ── response_format value completions ─────────────────────────
     //
@@ -296,33 +331,6 @@ export function provideCompletion(
         });
       }
     } else {
-      // ── `with` parameter name completions ──────────────────────────
-      //
-      // When the cursor is on a `with` keyword line inside a reasoning
-      // action binding or a `run` statement, suggest the input parameter
-      // names defined on the referenced action.
-      //
-      // Example — the user is editing inside a reasoning actions block:
-      //
-      //   actions:
-      //     escalate_ticket: @actions.escalate_ticket
-      //       with |          <-- cursor here, suggest input params
-      //
-      // `getWithCompletions` (from @agentscript/language) resolves the
-      // enclosing `@actions.escalate_ticket` reference, finds its action
-      // definition (which declares `inputs:`), and returns the input
-      // parameter names as CompletionCandidate[].
-      //
-      // If the cursor is NOT on a `with` line, or if the referenced
-      // action has no inputs, `getWithCompletions` returns an empty array
-      // and we fall through to the normal field/block keyword completions.
-      const withCandidates = getWithCompletions(
-        ast,
-        line,
-        character,
-        schemaContext,
-        state.source
-      );
       // Preselected self-nesting snippets scaffolding the `when @connection`
       // → `render:` → `show_and_return:` clause chain. Each is offered on an
       // empty/partial line at the appropriate nesting level and is mutually
@@ -371,42 +379,12 @@ export function provideCompletion(
         };
       };
 
-      if (withCandidates.length > 0) {
-        // Extract the partial parameter name the user has already typed
-        // after `with `, so the text edit replaces only that partial.
-        //
-        // For `"        with ord"`, partial = "with ord", inputPartial = "ord".
-        // The text edit range starts at (character - "ord".length) so that
-        // the editor replaces "ord" with the full parameter name like
-        // "order_number".
-        const partial = textBeforeCursor.trim();
-        const withMatch = partial.match(/^with\s+(\w*)$/);
-        const inputPartial = withMatch?.[1] ?? '';
-        const inputStart = character - inputPartial.length;
-
-        // Convert each CompletionCandidate into an LSP CompletionItem
-        // with a textEdit that replaces the partial input name.
-        items = withCandidates.map((candidate, idx) => ({
-          label: candidate.name,
-          kind: toCompletionItemKind(candidate.kind),
-          detail: candidate.detail,
-          documentation: candidate.documentation,
-          insertText: candidate.name,
-          textEdit: {
-            range: {
-              start: { line, character: inputStart },
-              end: { line, character },
-            },
-            newText: candidate.name,
-          },
-          sortText: String(idx).padStart(4, '0'),
-        }));
-      } else if (whenRenderCandidates.length > 0) {
+      if (whenRenderCandidates.length > 0) {
         items = [snippetItem(whenRenderCandidates[0])];
       } else if (showAndReturnCandidates.length > 0) {
         items = [snippetItem(showAndReturnCandidates[0])];
-      } else {
-        // Field/block keyword completions
+      } else if (!isInWithClause(state.source, line)) {
+        // Skip field/block keywords in a `with` clause, as none are valid.
         const partial = textBeforeCursor.trim();
         const indentLength = textBeforeCursor.length - partial.length;
         const candidates = getFieldCompletions(

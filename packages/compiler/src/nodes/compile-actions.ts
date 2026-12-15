@@ -148,8 +148,7 @@ function compileActionDefinition(
   }
 
   const inputDecls = def['inputs'] as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
   const inputType = compileInputParameters(inputDecls, ctx);
   const outputType = compileOutputParameters(
     def['outputs'] as NamedMap<ParameterDeclarationNode> | undefined,

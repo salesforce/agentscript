@@ -14,11 +14,11 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { LanguageClient, TransportKind } from 'vscode-languageclient/node.js';
+import { LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import type {
   LanguageClientOptions,
   ServerOptions,
-} from 'vscode-languageclient/node.js';
+} from 'vscode-languageclient/node';
 import { getCoreExtension } from './coreExtensionUtils';
 import { setTelemetryService, getTelemetryService } from './telemetry';
 
@@ -56,11 +56,15 @@ const reportedFiles = new Set<string>();
 function trackAgentScriptFile(doc: vscode.TextDocument): void {
   if (doc.languageId !== 'agentscript') return;
   if (isExcludedPath(doc)) return;
+  // Until telemetry is ready, leave the file unmarked so the textDocuments
+  // pass after initialization still reports it.
+  const telemetryService = getTelemetryService();
+  if (!telemetryService) return;
   const key = doc.uri.toString();
   if (reportedFiles.has(key)) return;
   reportedFiles.add(key);
 
-  getTelemetryService()?.sendCommandEvent('agentScriptFile_opened', undefined, {
+  telemetryService.sendCommandEvent('agentScriptFile_opened', undefined, {
     scheme: doc.uri.scheme,
     fileName: path.basename(doc.uri.fsPath),
   });
@@ -132,6 +136,7 @@ function createClient(serverModule: string): LanguageClient {
 }
 
 let client: LanguageClient | undefined;
+let pendingStop: Promise<void> = Promise.resolve();
 let restartGeneration = 0;
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -193,7 +198,10 @@ export function activate(context: vscode.ExtensionContext): void {
         const gen = ++restartGeneration;
         const oldClient = client;
         client = undefined;
-        void oldClient?.stop().then(() => {
+        // A change that arrives while an earlier one is still stopping the
+        // old client has no client of its own to stop, so wait on that stop.
+        if (oldClient) pendingStop = oldClient.stop();
+        void pendingStop.then(() => {
           if (gen !== restartGeneration) return;
           client = createClient(serverModule);
           registerTelemetryForwarding(client);

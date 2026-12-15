@@ -31,7 +31,7 @@ import {
 import { ParameterDeclarationNode } from '@agentscript/language';
 import type { AstNodeLike } from '@agentscript/language';
 import {
-  reasoningOnlyActionNames,
+  reasoningOnlyActions,
   workflowNameCollisions,
 } from '@agentscript/agentscript-dialect';
 import {
@@ -54,6 +54,7 @@ import {
   mergeTopLevelActionsIntoSubagent,
 } from '../nodes/compile-top-level-actions.js';
 import { compileOrchestratorNode } from '../nodes/compile-orchestrator-node.js';
+import type { IsolatedOrchestratorOptions } from '../nodes/compile-orchestrator-node.js';
 import { compileWorkflowNode } from '../nodes/compile-workflow-node.js';
 import { compileBundles } from './compile-bundles.js';
 import { compileSkillDefinitions } from './compile-skill-definitions.js';
@@ -73,11 +74,16 @@ import {
 } from '@agentscript/agentforce-dialect';
 import { compileSurfaces } from '../surfaces/compile-surfaces.js';
 import { collectResponseFormatInputs } from '../surfaces/compile-response-formats.js';
-import { collectDynamicConnectionSystemInstructions } from '../nodes/compile-system-instructions.js';
+import {
+  collectDynamicConnectionSystemInstructions,
+  compileStaticSystemInstructions,
+} from '../nodes/compile-system-instructions.js';
 import type { FileUploadConfiguration } from '../config/compile-file-upload.js';
 import type { BillingConfiguration } from '../config/compile-billing.js';
 import { compileLive } from '../config/compile-live.js';
 import { compileProcessors } from '../config/compile-processors.js';
+import type { IsolationConfiguration } from '../config/compile-isolation.js';
+import type { McpServerConfiguration } from './compile-mcp-servers.js';
 import { extractCompanyAndRole } from '../config/agent-configuration.js';
 import { extractGlobalModelConfiguration } from '../config/model-config.js';
 
@@ -114,6 +120,21 @@ function attachFileReferences(node: AgentNode, ctx: CompilerContext): void {
   }
 }
 
+function isGoalBasedAgent(parsed: ParsedAgentforce): boolean {
+  const agentType = extractStringValue(parsed.config?.agent_type);
+  return agentType?.trim().toLowerCase() === 'goalbasedagent';
+}
+
+function skillDefinitionsOf(
+  parsed: ParsedAgentforce
+): Parameters<typeof compileSkillDefinitions>[0] {
+  return (
+    parsed as {
+      skill_definitions?: Parameters<typeof compileSkillDefinitions>[0];
+    }
+  ).skill_definitions;
+}
+
 /**
  * Compile the agent version from the parsed AST.
  */
@@ -124,6 +145,8 @@ export function compileAgentVersion(
   runtime: RuntimeConfiguration | undefined,
   fileUpload: FileUploadConfiguration | undefined,
   billing: BillingConfiguration | undefined,
+  isolation: IsolationConfiguration | undefined,
+  mcpServers: Record<string, McpServerConfiguration> | undefined,
   ctx: CompilerContext
 ): AgentVersion {
   // Decide whether uploaded_files references are captured for this agent. Only
@@ -176,14 +199,12 @@ export function compileAgentVersion(
   // Populate connected agent input signatures BEFORE compiling topics,
   // so that tool invocation validation in compile-tool.ts can check
   // unknown/missing inputs on @connected_subagent.X references.
-  if (parsed.connected_subagent) {
-    for (const [name, block] of iterateNamedMap(parsed.connected_subagent)) {
-      populateConnectedAgentInputSignature(
-        name,
-        block as ParsedConnectedAgent,
-        ctx
-      );
-    }
+  for (const [name, block] of iterateNamedMap(parsed.connected_subagent)) {
+    populateConnectedAgentInputSignature(
+      name,
+      block as ParsedConnectedAgent,
+      ctx
+    );
   }
 
   // Collect response format inputs BEFORE compiling nodes, so render rules
@@ -207,183 +228,22 @@ export function compileAgentVersion(
     );
 
   // Compile all nodes
-  const nodes: AgentNode[] = [];
-  // Tracks whether the agent contains a Tableau Analyze Data node, which
-  // requires an agent-wide additional parameter (see merge step below).
-  let hasTableauAnalyzeDataNode = false;
-  for (const { name, block, isStartAgent } of blocks) {
-    // Open a fresh file-reference capture window for this node.
-    ctx.fileCapture.enterNode();
-    ctx.nodeConditionSlotBase = 0;
-    ctx.reasoningOnlyActionNames = reasoningOnlyActionNames(
-      block as AstNodeLike,
-      parsed.actions
-    );
-
-    const schemaValue = extractStringValue(block.schema);
-    if (schemaValue === TABLEAU_ANALYZE_DATA_SCHEMA) {
-      hasTableauAnalyzeDataNode = true;
-    }
-    const byoClient = resolveByoClient(schemaValue, name, ctx);
-    let node: AgentNode;
-    if (byoClient) {
-      node = compileCustomSubagentNode(
-        name,
-        block,
-        byoClient,
-        topicDescriptions,
-        ctx
-      );
-    } else {
-      node = compileNode(
-        name,
-        block,
-        parsed.system,
-        topicDescriptions,
-        globalModelConfig,
-        ctx
-      );
-    }
-    // Inherit top-level actions into every regular subagent node, EXCEPT the
-    // node designated as start_agent — the entry/router node routes to other
-    // subagents and does not receive the global actions (see mapping doc).
-    // BYON custom subagents also compile to `subagent` nodes and do inherit.
-    if (node.type === 'subagent' && !isStartAgent) {
-      mergeTopLevelActionsIntoSubagent(node, topLevelActions);
-    }
-
-    attachFileReferences(node, ctx);
-    nodes.push(node);
-  }
-  ctx.reasoningOnlyActionNames = new Set();
-
-  // Compile orchestrator nodes (GBA entry point)
-  const parsedWithOrchestrator = parsed as ParsedAgentforce & {
-    orchestrator?: Map<string, unknown>;
-  };
-  if (parsedWithOrchestrator.orchestrator) {
-    if (parsedWithOrchestrator.orchestrator.size > 1) {
-      ctx.error(
-        'A GoalBasedAgent script may only contain one orchestrator block.'
-      );
-    }
-    let orchestratorCount = 0;
-    for (const [name, block] of iterateNamedMap(
-      parsedWithOrchestrator.orchestrator
-    )) {
-      if (orchestratorCount++ > 0) break;
-      const node = compileOrchestratorNode(
-        name,
-        block as Record<string, unknown>,
-        globalModelConfig,
-        ctx
-      );
-      nodes.push(node as unknown as AgentNode);
-    }
-  }
-
-  // Compile workflow nodes (`workflow <name>:` blocks). A workflow named like
-  // another node would emit a second node with the same `developer_name`.
-  const nameCollisions = new Map(
-    workflowNameCollisions(parsed).map(c => [c.name, c])
+  const { nodes, hasTableauAnalyzeDataNode } = compileTopicNodes(
+    parsed,
+    blocks,
+    topicDescriptions,
+    globalModelConfig,
+    topLevelActions,
+    ctx
   );
-  for (const [name, block] of iterateNamedMap(parsed.workflow)) {
-    const collision = nameCollisions.get(name);
-    if (collision) {
-      ctx.error(
-        collision.message,
-        collision.workflow.__cst?.range,
-        'workflow-duplicate-node-name'
-      );
-      continue;
-    }
-    ctx.nodeConditionSlotBase = 0;
-    // Workflow nodes cannot represent file_references. Keep capture closed and
-    // diagnose prompt references rather than silently discarding attachments.
-    const node = ctx.fileCapture.withUnsupportedNode('workflow', () =>
-      compileWorkflowNode(
-        name,
-        block as ParsedWorkflowProcedure,
-        parsed.system,
-        globalModelConfig,
-        ctx
-      )
-    );
-    nodes.push(node as unknown as AgentNode);
-  }
+  nodes.push(
+    ...compileOrchestratorNodes(parsed, isolation, globalModelConfig, ctx),
+    ...compileWorkflowNodes(parsed, globalModelConfig, ctx),
+    ...compileConnectedAgentNodes(parsed, ctx)
+  );
 
-  // Compile connected agent nodes
-  if (parsed.connected_subagent) {
-    for (const [name, block] of iterateNamedMap(parsed.connected_subagent)) {
-      // Open a fresh file-reference capture window for this node.
-      ctx.fileCapture.enterNode();
-      ctx.nodeConditionSlotBase = 0;
-
-      const node = compileConnectedAgentNode(
-        name,
-        block as ParsedConnectedAgent,
-        ctx
-      );
-
-      attachFileReferences(node, ctx);
-      nodes.push(node);
-    }
-  }
-
-  // Append condition slot variables. Node compilation tracks the deepest
-  // slot observed across the agent in `ctx.maxConditionSlot`; we declare
-  // slots 1..N here, after nodes have been compiled. Sharing the counter
-  // across all nodes means a node with shallower nesting doesn't allocate
-  // fresh indices. When inlining condition
-  // slots, slots that optimization 4b inlined away everywhere are no longer referenced by
-  // any node, so they are not declared.
-  const referencedSlots =
-    ctx.optimize && ctx.inlineConditionSlots && ctx.maxConditionSlot > 0
-      ? referencedConditionSlots(nodes)
-      : null;
-  for (let i = 1; i <= ctx.maxConditionSlot; i++) {
-    if (referencedSlots && !referencedSlots.has(i)) continue;
-    stateVariables.push(conditionStateVariable(i));
-  }
-
-  // Workflow `if` conditions live in their own slots, one per nesting depth,
-  // so declare 1..N for the deepest workflow `if` in the agent.
-  for (let i = 1; i <= ctx.maxWorkflowConditionSlot; i++) {
-    stateVariables.push(workflowConditionStateVariable(i));
-  }
-
-  const reservedVariables: { variable: StateVariable; reservedWhen: string }[] =
-    [];
-  if (ctx.usesSystemInstructionsVariable) {
-    reservedVariables.push({
-      variable: SYSTEM_INSTRUCTION_STATE_VARIABLE,
-      reservedWhen:
-        'the agent uses conditional system instructions, or has system instructions and a workflow',
-    });
-  }
-  if (ctx.usesDynamicConnectionSystemInstructions) {
-    reservedVariables.push({
-      variable: CONNECTION_SYSTEM_INSTRUCTION_STATE_VARIABLE,
-      reservedWhen:
-        'a connection uses conditional additional_system_instructions',
-    });
-  }
-  for (const { variable: reserved, reservedWhen } of reservedVariables) {
-    const collisionIndex = stateVariables.findIndex(
-      variable => variable.developer_name === reserved.developer_name
-    );
-    if (collisionIndex >= 0) {
-      const declaration = parsed.variables?.get(reserved.developer_name);
-      ctx.error(
-        `Variable '${reserved.developer_name}' is reserved when ${reservedWhen}. Rename the user-defined variable.`,
-        declaration?.__cst?.range,
-        'dynamic-system-instructions-variable-conflict'
-      );
-      stateVariables.splice(collisionIndex, 1, { ...reserved });
-    } else {
-      stateVariables.push({ ...reserved });
-    }
-  }
+  appendConditionStateVariables(stateVariables, nodes, ctx);
+  appendReservedStateVariables(stateVariables, parsed, ctx);
 
   // Compile surfaces
   const agentType = extractStringValue(parsed.config?.agent_type);
@@ -425,6 +285,7 @@ export function compileAgentVersion(
       mergedAdditionalParams as AgentVersion['additional_parameters'];
   }
 
+  // Attach runtime configuration (rc110: moved from global_configuration to agent_version).
   if (runtime) {
     version.runtime = runtime;
   }
@@ -434,16 +295,290 @@ export function compileAgentVersion(
     version.role = role;
   }
 
-  // Compile recommended prompts from system > recommended_prompts
+  attachRecommendedPrompts(version, parsed, ctx);
+  attachVersionConfiguration(
+    version,
+    parsed,
+    { fileUpload, billing, isolation, mcpServers },
+    ctx
+  );
+  attachVersionDefinitions(version, parsed, ctx);
+
+  return version as AgentVersion;
+}
+
+// ---------------------------------------------------------------------------
+// Node Compilation
+// ---------------------------------------------------------------------------
+
+/**
+ * Compile the topic, subagent and start_agent nodes. Reports whether any of
+ * them is a Tableau Analyze Data node, which requires an agent-wide additional
+ * parameter (see `mergeSystemMessagesIntoAdditionalParams`).
+ */
+function compileTopicNodes(
+  parsed: ParsedAgentforce,
+  blocks: TopicEntry[],
+  topicDescriptions: Record<string, string>,
+  globalModelConfig: ReturnType<typeof extractGlobalModelConfiguration>,
+  topLevelActions: ReturnType<typeof compileTopLevelActions>,
+  ctx: CompilerContext
+): { nodes: AgentNode[]; hasTableauAnalyzeDataNode: boolean } {
+  const nodes: AgentNode[] = [];
+  let hasTableauAnalyzeDataNode = false;
+  for (const { name, block, isStartAgent } of blocks) {
+    // Open a fresh file-reference capture window for this node.
+    ctx.fileCapture.enterNode();
+    ctx.nodeConditionSlotBase = 0;
+    ctx.reasoningOnlyActions = reasoningOnlyActions(
+      block as AstNodeLike,
+      parsed.actions
+    );
+
+    const schemaValue = extractStringValue(block.schema);
+    if (schemaValue === TABLEAU_ANALYZE_DATA_SCHEMA) {
+      hasTableauAnalyzeDataNode = true;
+    }
+    const byoClient = resolveByoClient(schemaValue, name, ctx);
+    const node = byoClient
+      ? compileCustomSubagentNode(
+          name,
+          block,
+          byoClient,
+          topicDescriptions,
+          ctx
+        )
+      : compileNode(
+          name,
+          block,
+          parsed.system,
+          topicDescriptions,
+          globalModelConfig,
+          ctx
+        );
+    // Inherit top-level actions into every regular subagent node, EXCEPT the
+    // node designated as start_agent — the entry/router node routes to other
+    // subagents and does not receive the global actions (see mapping doc).
+    // BYON custom subagents also compile to `subagent` nodes and do inherit.
+    if (node.type === 'subagent' && !isStartAgent) {
+      mergeTopLevelActionsIntoSubagent(node, topLevelActions);
+    }
+
+    attachFileReferences(node, ctx);
+    nodes.push(node);
+  }
+  ctx.reasoningOnlyActions = new Map();
+  return { nodes, hasTableauAnalyzeDataNode };
+}
+
+/**
+ * Compile the orchestrator node: the GoalBasedAgent entry point, and the only
+ * node of any agent that sets `config.isolation`.
+ */
+function compileOrchestratorNodes(
+  parsed: ParsedAgentforce,
+  isolation: IsolationConfiguration | undefined,
+  globalModelConfig: ReturnType<typeof extractGlobalModelConfiguration>,
+  ctx: CompilerContext
+): AgentNode[] {
+  const { orchestrator } = parsed as ParsedAgentforce & {
+    orchestrator?: Map<string, unknown>;
+  };
+  if (!orchestrator) return [];
+  if (orchestrator.size > 1) {
+    ctx.error('A script may only contain one orchestrator block.');
+  }
+  const isolatedOptions = isolation
+    ? isolatedOrchestratorOptions(parsed, ctx)
+    : undefined;
+  // Only the first orchestrator compiles.
+  const [first] = iterateNamedMap(orchestrator);
+  if (!first) return [];
+  const [name, block] = first;
+  const node = compileOrchestratorNode(
+    name,
+    block as Record<string, unknown>,
+    globalModelConfig,
+    ctx,
+    isolatedOptions
+  );
+  return [node as unknown as AgentNode];
+}
+
+/**
+ * An isolated orchestrator takes every skill definition and, unless the agent
+ * is a GoalBasedAgent, the global system instructions. The `isolation` lint
+ * pass reports what it can't use.
+ */
+function isolatedOrchestratorOptions(
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): IsolatedOrchestratorOptions {
+  return {
+    systemInstructions: isGoalBasedAgent(parsed)
+      ? undefined
+      : compileStaticSystemInstructions(parsed.system, ctx),
+    skills: compileSkillDefinitions(skillDefinitionsOf(parsed)).map(
+      ({ name }) => ({ name, target: name })
+    ),
+  };
+}
+
+/**
+ * Compile workflow nodes (`workflow <name>:` blocks). A workflow named like
+ * another node would emit a second node with the same `developer_name`.
+ */
+function compileWorkflowNodes(
+  parsed: ParsedAgentforce,
+  globalModelConfig: ReturnType<typeof extractGlobalModelConfiguration>,
+  ctx: CompilerContext
+): AgentNode[] {
+  const nodes: AgentNode[] = [];
+  const nameCollisions = new Map(
+    workflowNameCollisions(parsed).map(c => [c.name, c])
+  );
+  for (const [name, block] of iterateNamedMap(parsed.workflow)) {
+    const collision = nameCollisions.get(name);
+    if (collision) {
+      ctx.error(
+        collision.message,
+        collision.workflow.__cst?.range,
+        'workflow-duplicate-node-name'
+      );
+      continue;
+    }
+    ctx.nodeConditionSlotBase = 0;
+    // Workflow nodes cannot represent file_references. Keep capture closed and
+    // diagnose prompt references rather than silently discarding attachments.
+    const node = ctx.fileCapture.withUnsupportedNode('workflow', () =>
+      compileWorkflowNode(
+        name,
+        block as ParsedWorkflowProcedure,
+        parsed.system,
+        globalModelConfig,
+        ctx
+      )
+    );
+    nodes.push(node as unknown as AgentNode);
+  }
+  return nodes;
+}
+
+/** Compile connected agent nodes. */
+function compileConnectedAgentNodes(
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): AgentNode[] {
+  const nodes: AgentNode[] = [];
+  for (const [name, block] of iterateNamedMap(parsed.connected_subagent)) {
+    // Open a fresh file-reference capture window for this node.
+    ctx.fileCapture.enterNode();
+    ctx.nodeConditionSlotBase = 0;
+
+    const node = compileConnectedAgentNode(
+      name,
+      block as ParsedConnectedAgent,
+      ctx
+    );
+
+    attachFileReferences(node, ctx);
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+// ---------------------------------------------------------------------------
+// Generated State Variables
+// ---------------------------------------------------------------------------
+
+/**
+ * Append condition slot variables. Node compilation tracks the deepest slot
+ * observed across the agent in `ctx.maxConditionSlot`; we declare slots 1..N
+ * here, after nodes have been compiled. Sharing the counter across all nodes
+ * means a node with shallower nesting doesn't allocate fresh indices. When
+ * inlining condition slots, slots that optimization 4b inlined away everywhere
+ * are no longer referenced by any node, so they are not declared.
+ *
+ * Workflow `if` conditions live in their own slots, one per nesting depth, so
+ * declare 1..N for the deepest workflow `if` in the agent.
+ */
+function appendConditionStateVariables(
+  stateVariables: StateVariable[],
+  nodes: AgentNode[],
+  ctx: CompilerContext
+): void {
+  const referencedSlots =
+    ctx.optimize && ctx.inlineConditionSlots && ctx.maxConditionSlot > 0
+      ? referencedConditionSlots(nodes)
+      : null;
+  for (let i = 1; i <= ctx.maxConditionSlot; i++) {
+    if (referencedSlots && !referencedSlots.has(i)) continue;
+    stateVariables.push(conditionStateVariable(i));
+  }
+
+  for (let i = 1; i <= ctx.maxWorkflowConditionSlot; i++) {
+    stateVariables.push(workflowConditionStateVariable(i));
+  }
+}
+
+/**
+ * Declare the reserved system instruction variables the compiled nodes use.
+ * A user-defined variable with the same name is reported and replaced.
+ */
+function appendReservedStateVariables(
+  stateVariables: StateVariable[],
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): void {
+  const reservedVariables: { variable: StateVariable; reservedWhen: string }[] =
+    [];
+  if (ctx.usesSystemInstructionsVariable) {
+    reservedVariables.push({
+      variable: SYSTEM_INSTRUCTION_STATE_VARIABLE,
+      reservedWhen:
+        'the agent uses conditional system instructions, or has system instructions and a workflow',
+    });
+  }
+  if (ctx.usesDynamicConnectionSystemInstructions) {
+    reservedVariables.push({
+      variable: CONNECTION_SYSTEM_INSTRUCTION_STATE_VARIABLE,
+      reservedWhen:
+        'a connection uses conditional additional_system_instructions',
+    });
+  }
+  for (const { variable: reserved, reservedWhen } of reservedVariables) {
+    const collisionIndex = stateVariables.findIndex(
+      variable => variable.developer_name === reserved.developer_name
+    );
+    if (collisionIndex >= 0) {
+      const declaration = parsed.variables?.get(reserved.developer_name);
+      ctx.error(
+        `Variable '${reserved.developer_name}' is reserved when ${reservedWhen}. Rename the user-defined variable.`,
+        declaration?.__cst?.range,
+        'dynamic-system-instructions-variable-conflict'
+      );
+      stateVariables.splice(collisionIndex, 1, { ...reserved });
+    } else {
+      stateVariables.push({ ...reserved });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Version-Level Fields
+// ---------------------------------------------------------------------------
+
+/** Compile recommended prompts from system > recommended_prompts. */
+function attachRecommendedPrompts(
+  version: Sourceable<AgentVersion>,
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): void {
   const systemBlock = parsed.system as
-    | { recommended_prompts?: Record<string, unknown> }
-    | null
-    | undefined;
+    { recommended_prompts?: Record<string, unknown> } | null | undefined;
   const recommendedPrompts = compileRecommendedPrompts(
     systemBlock?.recommended_prompts as
-      | Record<string, unknown>
-      | null
-      | undefined,
+      Record<string, unknown> | null | undefined,
     ctx
   );
   if (recommendedPrompts) {
@@ -454,42 +589,71 @@ export function compileAgentVersion(
     (version as Record<string, unknown>).recommended_prompts =
       recommendedPrompts;
   }
+}
 
-  // Attach runtime configuration (rc110: moved from global_configuration to agent_version).
-  if (runtime) {
-    version.runtime = runtime;
+/**
+ * Attach the version-specific configuration blocks. Each is emitted only when
+ * authored.
+ */
+function attachVersionConfiguration(
+  version: Sourceable<AgentVersion>,
+  parsed: ParsedAgentforce,
+  config: {
+    fileUpload: FileUploadConfiguration | undefined;
+    billing: BillingConfiguration | undefined;
+    isolation: IsolationConfiguration | undefined;
+    mcpServers: Record<string, McpServerConfiguration> | undefined;
+  },
+  ctx: CompilerContext
+): void {
+  // Upload handling is version-specific behavior, so it lives on
+  // agent_version alongside runtime rather than on global_configuration.
+  if (config.fileUpload) {
+    version.file_upload = config.fileUpload;
   }
 
-  // Attach file_upload configuration. Upload handling is version-specific
-  // behavior, so it lives on agent_version alongside runtime rather than on
-  // global_configuration.
-  if (fileUpload) {
-    version.file_upload = fileUpload;
-  }
-
-  // Attach billing configuration. Billing mode is version-specific (the DSL
-  // places `billing` on agent_version, not global_configuration).
-  if (billing) {
-    version.billing = billing;
+  // Billing mode is version-specific (the DSL places `billing` on
+  // agent_version, not global_configuration).
+  if (config.billing) {
+    version.billing = config.billing;
   }
 
   // Processor model settings are version-level, next to the root
-  // model_config. Emitted only when authored.
+  // model_config.
   const processors = compileProcessors(parsed.processors, ctx);
   if (processors) {
     version.processors = processors;
   }
 
-  // Attach live configuration (experimental). Live is agent-version-level
-  // config: it lives on agent_version only and is intentionally not part of
-  // the graph-MD (runtime) schema. Emitted only when a `live:` block is authored.
+  // Live configuration (experimental) lives on agent_version only and is
+  // intentionally not part of the graph-MD (runtime) schema.
   const live = compileLive(parsed.live, ctx);
   if (live) {
     version.live = live;
   }
 
-  // Attach GBA version-level arrays (bundles / workflows / triggers), only when
-  // non-empty — mirroring the conditional-attach pattern used above.
+  // Isolation is version-specific (the DSL places `isolation` on
+  // agent_version, not global_configuration).
+  if (config.isolation) {
+    version.isolation = config.isolation;
+  }
+
+  // MCP servers (name -> McpServer), present only when at least one server
+  // compiled.
+  if (config.mcpServers) {
+    version.mcp_servers = config.mcpServers;
+  }
+}
+
+/**
+ * Attach GBA version-level arrays (bundles / skill definitions / workflows /
+ * triggers), only when non-empty.
+ */
+function attachVersionDefinitions(
+  version: Sourceable<AgentVersion>,
+  parsed: ParsedAgentforce,
+  ctx: CompilerContext
+): void {
   const bundles = compileBundles(parsed.bundles, ctx);
   if (bundles.length > 0) {
     version.bundles = bundles;
@@ -497,13 +661,7 @@ export function compileAgentVersion(
   // Top-level skill definitions, referenced by local handle from subagent
   // `reasoning.skills` (each node ref compiles to a { name, target }
   // NodeSkillReference).
-  const skillDefinitions = compileSkillDefinitions(
-    (
-      parsed as {
-        skill_definitions?: Parameters<typeof compileSkillDefinitions>[0];
-      }
-    ).skill_definitions
-  );
+  const skillDefinitions = compileSkillDefinitions(skillDefinitionsOf(parsed));
   if (skillDefinitions.length > 0) {
     version.skill_definitions = skillDefinitions;
   }
@@ -515,8 +673,6 @@ export function compileAgentVersion(
   if (triggers.length > 0) {
     version.triggers = triggers;
   }
-
-  return version as AgentVersion;
 }
 
 // ---------------------------------------------------------------------------
@@ -589,7 +745,11 @@ function getInitialNodeName(
   }
 
   if (!parsed.start_agent || parsed.start_agent.size === 0) {
-    ctx.error('No start_agent block found');
+    // An agent that sets config.isolation can't use start_agent. Lint reports
+    // its missing orchestrator, or its missing or unknown mode, instead.
+    if (!parsed.config?.isolation) {
+      ctx.error('No start_agent block found');
+    }
     return 'start_agent';
   }
 

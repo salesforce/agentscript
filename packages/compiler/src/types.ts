@@ -83,6 +83,12 @@ export type MemoryConfiguration = z.input<typeof schema.memoryConfiguration>;
 export type MemoryPromptConfiguration = z.input<
   typeof schema.memoryPromptConfiguration
 >;
+export type MemoryPromptsConfiguration = z.input<
+  typeof schema.memoryPromptsConfiguration
+>;
+export type MemorySemanticConfiguration = z.input<
+  typeof schema.memorySemanticConfiguration
+>;
 export type UserProfileConfiguration = z.input<
   typeof schema.userProfileConfiguration
 >;
@@ -118,6 +124,7 @@ export type Trigger = z.input<typeof schema.trigger>;
 
 // -- System Messages --
 export type SystemMessage = z.input<typeof schema.systemMessage>;
+export type SystemMessagePart = z.input<typeof schema.systemMessagePart>;
 
 // -- Modality --
 export type ModalityParameters = z.input<typeof schema.modalityParameters>;
@@ -179,11 +186,7 @@ export type AskForAction = z.input<typeof schema.askForAction> & {
 };
 export type DoAction = z.input<typeof schema.doAction> & { type: 'do' };
 export type WorkflowDirective =
-  | WorkflowAction
-  | WorkflowHandoff
-  | SayAction
-  | AskForAction
-  | DoAction;
+  WorkflowAction | WorkflowHandoff | SayAction | AskForAction | DoAction;
 
 // -- File references (MANAGED file-upload) --
 // One compiler-emitted `@system_variables.uploaded_files` descriptor: exactly

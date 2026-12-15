@@ -6,6 +6,7 @@
  */
 
 import type { Range } from '@agentscript/types';
+import type { ReasoningOnlyAction } from '@agentscript/agentscript-dialect';
 import type { NamedMap, ParameterDeclarationNode } from '@agentscript/language';
 import { DiagnosticSeverity, FALLBACK_RANGE } from './diagnostics.js';
 import type { Diagnostic } from './diagnostics.js';
@@ -201,11 +202,11 @@ export class CompilerContext {
   topLevelActionSignatures: Map<string, ActionInputSignature> = new Map();
 
   /**
-   * `reasoning.actions` keys of the subagent node being compiled that name no
-   * action definition (see `reasoningOnlyActionNames`); a `run` may not target
+   * `reasoning.actions` entries of the subagent node being compiled that name
+   * no action definition (see `reasoningOnlyActions`); a `run` may not target
    * them. Set per node in the node loop; empty outside it.
    */
-  reasoningOnlyActionNames: ReadonlySet<string> = new Set();
+  reasoningOnlyActions: ReadonlyMap<string, ReasoningOnlyAction> = new Map();
 
   /**
    * All `@system_variables.uploaded_files` capture state and logic for this
