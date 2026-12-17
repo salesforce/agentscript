@@ -1,4 +1,4 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
@@ -6,14 +6,14 @@
 
 > **buildVscodeRules**(`colors`): `Record`\<`string`, `VscodeRule`\>
 
+Defined in: [monaco/src/theme.ts:109](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/theme.ts#L109)
+
 ## Parameters
 
-• **colors**: [`ThemeColors`](../interfaces/ThemeColors.md)
+### colors
+
+[`ThemeColors`](../interfaces/ThemeColors.md)
 
 ## Returns
 
 `Record`\<`string`, `VscodeRule`\>
-
-## Defined in
-
-[monaco/src/theme.ts:110](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/theme.ts#L110)

@@ -550,7 +550,7 @@ function inlineSingleReadConditionSlots(
   };
   const fileGateReads = slotReadsIn(fileReferenceGates);
   const result = [...actions];
-  for (let i = 0; i < result.length; ) {
+  for (let i = 0; i < result.length;) {
     const reader = inlinedReader(result, i, fileGateReads, conjuncts);
     if (reader) {
       // Revisit the rewritten reader: it may be a slot write itself.

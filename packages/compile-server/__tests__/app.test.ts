@@ -27,6 +27,10 @@ vi.mock('@agentscript/agentforce', () => ({
   },
 }));
 
+// These tests give the same source different mocked compile results, so the
+// result cache would serve stale responses. app.cache.test.ts covers caching.
+vi.stubEnv('AGENTSCRIPT_COMPILE_CACHE_MAX_ENTRIES', '0');
+
 const { compileSource } = await import('@agentscript/agentforce');
 const { default: app } = await import('../src/app.js');
 

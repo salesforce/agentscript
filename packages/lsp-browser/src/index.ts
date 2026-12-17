@@ -20,7 +20,7 @@ import {
   BrowserMessageReader,
   BrowserMessageWriter,
   createConnection,
-} from 'vscode-languageserver/browser.js';
+} from 'vscode-languageserver/browser';
 import {
   init,
   getParser,

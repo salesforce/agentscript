@@ -20,7 +20,12 @@ import type {
   CommentTarget,
   Range,
 } from './types.js';
-import { emitIndent, isNamedMap, wrapWithComments } from './types.js';
+import {
+  emitIndent,
+  emitKeyName,
+  isNamedMap,
+  wrapWithComments,
+} from './types.js';
 import type { Diagnostic } from './diagnostics.js';
 import type { BlockCore } from './named-map.js';
 import type { Statement } from './statements.js';
@@ -84,14 +89,17 @@ export class FieldChild implements Emittable {
       emitted = val.emitWithKey(this.key, ctx);
       return wrapWithComments(emitted, carrier, ctx, 1);
     }
+    // Wildcard field names are authored (e.g. a `"x-trace"` header), so quote
+    // any that are not bare identifiers; otherwise the output does not re-parse.
+    const key = emitKeyName(this.key);
     // Field with custom emitField (containers like actions:, typed maps like variables:)
     if (this._fieldType.emitField) {
-      emitted = this._fieldType.emitField(this.key, val, ctx);
+      emitted = this._fieldType.emitField(key, val, ctx);
       return wrapWithComments(emitted, carrier, ctx, 1);
     }
     // Simple field (e.g., "description: ...")
     const indent = emitIndent(ctx);
-    const prefix = `${indent}${this.key}: `;
+    const prefix = `${indent}${key}: `;
     emitted = `${prefix}${this._fieldType.emit(val, { ...ctx, continuationColumn: prefix.length })}`;
     return wrapWithComments(emitted, carrier, ctx, 1);
   }
@@ -151,22 +159,91 @@ export class MapEntryChild<T = unknown> implements Emittable {
 }
 
 /**
- * @internal Builds an O(1) lookup index over MapEntryChild entries in a
- * BlockChild[] array. Always rebuilds from __children on every access,
- * ensuring correctness even when __children is mutated externally.
- * For the sizes involved (dozens of entries per collection), the cost
- * is negligible.
+ * @internal Cached O(1) name → position index over a NamedMap's
+ * `__children` array, which remains the single source of truth.
+ *
+ * NamedMap keeps the index exact through its own mutations: `set` adds
+ * entries via {@link append}; `delete` and `clear` call {@link invalidate}.
+ * Direct edits to `__children` trigger a full rebuild when they replace the
+ * array or change its length or last element. A lookup also rebuilds when
+ * the slot at the cached position no longer holds an entry with that name,
+ * so {@link get} never returns an entry that has left the array.
+ *
+ * One direct edit goes unseen until the next rebuild: an in-place edit that
+ * keeps the length and last element (e.g. `splice(i, 1, entry)`) but brings
+ * a new name into an earlier slot. `get` misses that name and `size` can be
+ * stale. Mutate through NamedMap, or reassign `__children` afterwards.
+ *
+ * When several entries share a name, the last one wins.
+ *
+ * State lives in `#private` fields so it stays invisible to `Object.keys`,
+ * AST walkers and deep-equality checks on the owning NamedMap.
  */
 export class MapIndex<T> {
-  /** Build a fresh index from the current `children` array. */
-  ensure(children: BlockChild[]): Map<string, MapEntryChild<T>> {
-    const index = new Map<string, MapEntryChild<T>>();
-    for (const child of children) {
-      if (child instanceof MapEntryChild) {
-        index.set(child.name, child as MapEntryChild<T>);
-      }
+  /** Name → position of the last entry with that name. */
+  #positions = new Map<string, number>();
+  /** Snapshot of the indexed array, used to detect direct edits. */
+  #children: BlockChild[] | undefined;
+  #length = 0;
+  #last: BlockChild | undefined;
+
+  /** Number of distinct entry names in `children`. */
+  size(children: BlockChild[]): number {
+    return this.#sync(children).size;
+  }
+
+  /** The last entry in `children` named `name`, if any. */
+  get(children: BlockChild[], name: string): MapEntryChild<T> | undefined {
+    let pos = this.#sync(children).get(name);
+    if (pos === undefined) return undefined;
+    let child = children[pos];
+    if (!(child instanceof MapEntryChild && child.name === name)) {
+      // An in-place edit moved or replaced the entry: reindex and retry.
+      pos = this.#rebuild(children).get(name);
+      if (pos === undefined) return undefined;
+      child = children[pos];
     }
-    return index;
+    return child as MapEntryChild<T>;
+  }
+
+  /** Append `child` to `children` and index it without a rebuild. */
+  append(children: BlockChild[], child: MapEntryChild<T>): void {
+    const positions = this.#sync(children);
+    children.push(child);
+    positions.set(child.name, children.length - 1);
+    this.#snapshot(children);
+  }
+
+  /** Force a full rebuild on the next lookup. */
+  invalidate(): void {
+    this.#children = undefined;
+  }
+
+  #sync(children: BlockChild[]): Map<string, number> {
+    if (
+      children !== this.#children ||
+      children.length !== this.#length ||
+      children[children.length - 1] !== this.#last
+    ) {
+      this.#rebuild(children);
+    }
+    return this.#positions;
+  }
+
+  #rebuild(children: BlockChild[]): Map<string, number> {
+    this.#positions = new Map();
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (child instanceof MapEntryChild) this.#positions.set(child.name, i);
+    }
+    this.#snapshot(children);
+    return this.#positions;
+  }
+
+  #snapshot(children: BlockChild[]): void {
+    this.#children = children;
+    this.#length = children.length;
+    this.#last = children[children.length - 1];
   }
 }
 
@@ -584,6 +661,10 @@ export function defineFieldAccessors(
     const fc = child; // narrowed to FieldChild by __type check
     // Skip named entries — they don't need accessor delegation
     if (fc.entryName) continue;
+    // `__`-prefixed keys are reserved for internal AST properties (`__kind`,
+    // `__cst`, …). An authored key such as `"__kind"` is reported as unknown
+    // and kept in __children for emit, but must not shadow the real property.
+    if (fc.key.startsWith('__')) continue;
     // Only define once per key (first FieldChild wins)
     if (defined.has(fc.key)) continue;
     defined.add(fc.key);

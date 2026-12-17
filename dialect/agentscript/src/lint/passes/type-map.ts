@@ -345,8 +345,7 @@ class TypeMapAnalyzer implements LintPass {
           collectTransitionTargets(topic.after_reasoning, transitionTargets);
 
           const reasoning = topic.reasoning as
-            | Record<string, unknown>
-            | undefined;
+            Record<string, unknown> | undefined;
           const reasoningTools = reasoning?.actions;
           if (reasoningTools && isNamedMap(reasoningTools)) {
             for (const [, raBlock] of reasoningTools as NamedMap<unknown>) {

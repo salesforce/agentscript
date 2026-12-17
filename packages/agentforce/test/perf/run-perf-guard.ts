@@ -11,8 +11,9 @@
  * Measures the full pipeline — parse (source→CST), parseAndLint (CST→AST),
  * compile (AST→AgentJSON), and end-to-end compileSource in both snake_case
  * (default) and camelCase key modes — across the real `.agent` fixture
- * corpus, then compares against a committed baseline
- * (`perf-values.node<major>.json`, keyed by Node major — see below).
+ * corpus, plus end-to-end compileSource of one synthetic symbol-heavy agent
+ * (`symbolHeavy`, see ./symbol-heavy.ts), then compares against a committed
+ * baseline (`perf-values.node<major>.json`, keyed by Node major — see below).
  *
  * To survive noisy shared CI CPUs, the guard compares a CALIBRATION-NORMALIZED
  * ratio (stage.median / calibration.median), not absolute milliseconds. A slow
@@ -43,7 +44,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIXTURES } from '../../../compiler/test/fixture-pairs.js';
-import { buildStageRunners, STAGES, type StageName } from './stages.js';
+import {
+  buildStageRunners,
+  buildSymbolHeavyRunner,
+  CORPUS_STAGES,
+  STAGES,
+  type StageName,
+} from './stages.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -175,6 +182,7 @@ function runMeasurement(): PerfValues {
 
   // Precompute CST + AST per fixture once (untimed).
   const runners = sources.map(buildStageRunners);
+  const symbolHeavy = buildSymbolHeavyRunner();
 
   // Bracket the stage runs with calibration measurements taken before AND
   // after, then average. This tracks machine drift/throttling across the run
@@ -186,12 +194,14 @@ function runMeasurement(): PerfValues {
   });
 
   const stages = {} as Record<StageName, Metric>;
-  for (const stage of STAGES) {
+  for (const stage of CORPUS_STAGES) {
     // One iteration = a single pass of this stage over the whole corpus.
     stages[stage] = measure(() => {
       for (const r of runners) r[stage]();
     });
   }
+  // One iteration = a single compileSource of the synthetic agent.
+  stages.symbolHeavy = measure(symbolHeavy);
 
   const calibrationAfter = measure(() => {
     sink += calibrationWorkload();
@@ -274,10 +284,18 @@ function compareAndReport(current: PerfValues): number {
 
   const failures: string[] = [];
   const warnings: string[] = [];
+  const missing: string[] = [];
 
   for (const stage of STAGES) {
-    const base = baseline.normalized[stage];
+    const base: number | undefined = baseline.normalized[stage];
     const head = current.normalized[stage];
+    if (base === undefined) {
+      missing.push(stage);
+      console.log(
+        `  ${stage.padEnd(15)} ${'—'.padStart(9)} ${head.toFixed(3).padStart(11)} ${''.padStart(9)}   MISSING`
+      );
+      continue;
+    }
     const delta = (head - base) / base; // + = slower
     let status = 'ok';
     if (delta > FAIL_THRESHOLD) {
@@ -298,6 +316,13 @@ function compareAndReport(current: PerfValues): number {
       `⚠️  Warning: ${warnings.join(', ')} regressed > ${WARN_THRESHOLD * 100}%`
     );
   }
+  if (missing.length) {
+    console.error(
+      `❌ FAIL: no baseline for stage ${missing.join(', ')} in perf-values.node${NODE_MAJOR}.json.\n` +
+        `   Run \`pnpm --filter @agentscript/agentforce perf:update\` under Node ${NODE_MAJOR}\n` +
+        `   and commit the result.`
+    );
+  }
   if (failures.length) {
     console.error(
       `❌ FAIL: ${failures.join(', ')} regressed > ${FAIL_THRESHOLD * 100}%.\n` +
@@ -305,8 +330,8 @@ function compareAndReport(current: PerfValues): number {
         `   Node ${NODE_MAJOR} with \`pnpm --filter @agentscript/agentforce perf:update\`\n` +
         `   and commit perf-values.node${NODE_MAJOR}.json.`
     );
-    return 1;
   }
+  if (missing.length || failures.length) return 1;
   console.log('✅ No stage regressed beyond threshold.');
   return 0;
 }

@@ -75,8 +75,7 @@ describe('live block', () => {
     expect(result.diagnostics).toHaveLength(0);
 
     const params = result.value.live?.params as
-      | Record<string, { __kind?: string; value?: string }>
-      | undefined;
+      Record<string, { __kind?: string; value?: string }> | undefined;
     expect(params?.provider).toMatchObject({
       __kind: 'StringLiteral',
       value: 'openai',
@@ -98,8 +97,7 @@ describe('live block', () => {
     expect(result.diagnostics).toHaveLength(0);
 
     const params = result.value.live?.params as
-      | Record<string, { __kind?: string }>
-      | undefined;
+      Record<string, { __kind?: string }> | undefined;
     expect(params?.profile?.__kind).toBe('DictLiteral');
     expect(emitDocument(parseDocument(source))).toBe(source);
   });

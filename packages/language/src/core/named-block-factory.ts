@@ -406,7 +406,7 @@ export function NamedBlock<T extends Schema>(
           adoptedSiblings,
           effectiveSchema,
           node,
-          discriminantConfig
+          { discriminant: discriminantConfig }
         );
         const extracted = extractChildren(adoptedResult.value);
         mappingFields = extracted.fields;

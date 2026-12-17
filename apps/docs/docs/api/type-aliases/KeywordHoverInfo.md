@@ -1,11 +1,9 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Type Alias: KeywordHoverInfo
 
-> **KeywordHoverInfo**: `KeywordHover`
+> **KeywordHoverInfo** = `KeywordHover`
 
-## Defined in
-
-[monaco/src/schema-resolver.ts:30](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/schema-resolver.ts#L30)
+Defined in: [monaco/src/schema-resolver.ts:30](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/schema-resolver.ts#L30)

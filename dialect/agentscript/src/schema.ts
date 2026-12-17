@@ -32,6 +32,7 @@ import {
   typeMismatchDiagnostic,
 } from '@agentscript/language';
 import { SystemInstructionValue } from './system-instruction-value.js';
+import { WelcomeMessageValue } from './welcome-message-value.js';
 
 import type {
   Diagnostic,
@@ -66,7 +67,9 @@ export type {
 } from '@agentscript/language';
 
 export const MessagesBlock = Block('MessagesBlock', {
-  welcome: StringValue.describe('Welcome message shown to the user.'),
+  welcome: WelcomeMessageValue.describe(
+    'Welcome message shown to the user. Supports {!<expression>} interpolation and conditional welcome text.'
+  ),
   error: StringValue.describe('Error message shown on failure.').required(),
 })
   .describe('Pre-defined message templates.')

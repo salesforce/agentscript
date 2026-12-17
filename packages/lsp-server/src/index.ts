@@ -14,7 +14,7 @@
  * from @agentscript/lsp with the parser-javascript parser and all known dialects.
  */
 
-import { createConnection } from 'vscode-languageserver/node.js';
+import { createConnection } from 'vscode-languageserver/node';
 import { setupServer } from '@agentscript/lsp';
 import { createServerConfig } from './config.js';
 

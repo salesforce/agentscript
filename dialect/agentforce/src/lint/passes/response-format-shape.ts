@@ -67,8 +67,7 @@ export function typeDescriptorProps(
   props: AstNodeLike | undefined
 ): Record<string, unknown> | undefined {
   const td = (props as Record<string, unknown> | undefined)?.type as
-    | { properties?: Record<string, unknown> }
-    | undefined;
+    { properties?: Record<string, unknown> } | undefined;
   return td?.properties;
 }
 

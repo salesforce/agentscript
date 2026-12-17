@@ -43,8 +43,7 @@ interface TemplateEditorProps {
 }
 
 type Segment =
-  | { type: 'text'; value: string }
-  | { type: 'expr'; value: string };
+  { type: 'text'; value: string } | { type: 'expr'; value: string };
 
 interface PillEditState {
   element: HTMLSpanElement;

@@ -11,7 +11,6 @@ import {
   RUN_UTILS_CODE,
   SUBAGENT_UNKNOWN_ACTION_CODE,
   runUtilsMessage,
-  subagentUnknownActionMessage,
 } from '@agentscript/agentscript-dialect';
 import { defaultRules } from '../lint/passes/index.js';
 import { parseWithDiagnostics, testSchemaCtx } from './test-utils.js';
@@ -38,6 +37,10 @@ start_agent main:
 ${reasoningActions}
 `;
 
+const BASE =
+  "'run' target 'NAME' is not an action defined in this subagent's 'actions'.";
+const GENERIC = `${BASE} Subagents can only run their own actions, or the agent-level actions they inherit.`;
+
 const ESCALATE = `            escalate_to_human: @utils.escalate
                 description: "Escalate."`;
 
@@ -49,8 +52,157 @@ describe('run target', () => {
         source(`${hook}:\n        run @actions.escalate_to_human`, ESCALATE)
       );
       expect(diagnostics.map(d => d.message)).toEqual([
-        subagentUnknownActionMessage('escalate_to_human'),
+        `${BASE.replace('NAME', 'escalate_to_human')} Use 'escalate' instead (inside a procedure '->' block).`,
       ]);
+    }
+  );
+
+  const T = (name: string, rest: string) =>
+    `${BASE.replace('NAME', name)} ${rest}`;
+  it.each([
+    [
+      'a single setVariables clause',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = False',
+      T('set_flag', "Use 'set @variables.flag = False' instead."),
+      ['set @variables.flag = False'],
+    ],
+    [
+      'several setVariables clauses',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = True\n                with other = "x"',
+      T(
+        'set_flag',
+        `Use these statements instead: 'set @variables.flag = True'; 'set @variables.other = "x"'.`
+      ),
+      ['set @variables.flag = True', 'set @variables.other = "x"'],
+    ],
+    [
+      'an LLM-filled setVariables clause',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = ...',
+      T(
+        'set_flag',
+        "It is a tool whose input 'flag' is filled by the LLM, so it has no deterministic equivalent."
+      ),
+      undefined,
+    ],
+    [
+      'a transition',
+      'set_flag: @utils.transition to @subagent.other\n                description: "d"',
+      T('set_flag', "Use 'transition to @subagent.other' instead."),
+      ['transition to @subagent.other'],
+    ],
+    [
+      'end_session',
+      'set_flag: @utils.end_session\n                description: "d"',
+      T(
+        'set_flag',
+        "Use 'end_session' instead (inside a procedure '->' block)."
+      ),
+      ['end_session'],
+    ],
+    [
+      'an action alias',
+      'set_flag: @actions.Lookup',
+      T('set_flag', "Use 'run @actions.Lookup' instead."),
+      ['run @actions.Lookup'],
+    ],
+    [
+      'an alias with with-clauses (no quick fix)',
+      'set_flag: @actions.Lookup\n                with q = "x"',
+      T('set_flag', "Use 'run @actions.Lookup' instead."),
+      undefined,
+    ],
+    [
+      'an alias with a set line (no quick fix)',
+      'set_flag: @actions.Lookup\n                set @variables.flag = True',
+      T('set_flag', "Use 'run @actions.Lookup' instead."),
+      undefined,
+    ],
+    [
+      'an alias with a transition (no quick fix)',
+      'set_flag: @actions.Lookup\n                transition to @subagent.other',
+      T('set_flag', "Use 'run @actions.Lookup' instead."),
+      undefined,
+    ],
+    [
+      'setVariables set and with lines, in order',
+      'set_flag: @utils.setVariables\n                description: "d"\n                set @variables.other = "x"\n                with flag = True',
+      T(
+        'set_flag',
+        `Use these statements instead: 'set @variables.other = "x"'; 'set @variables.flag = True'.`
+      ),
+      ['set @variables.other = "x"', 'set @variables.flag = True'],
+    ],
+    [
+      'a setVariables set line',
+      'set_flag: @utils.setVariables\n                description: "d"\n                set @variables.flag = True',
+      T('set_flag', "Use 'set @variables.flag = True' instead."),
+      ['set @variables.flag = True'],
+    ],
+    [
+      "a setVariables set to '...'",
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = True\n                set @variables.other = ...',
+      GENERIC.replace('NAME', 'set_flag'),
+      undefined,
+    ],
+    [
+      'a setVariables with an if',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = True\n                if @variables.flag:\n                    set @variables.other = "x"',
+      GENERIC.replace('NAME', 'set_flag'),
+      undefined,
+    ],
+    [
+      'a setVariables with available when',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = True\n                available when @variables.flag',
+      GENERIC.replace('NAME', 'set_flag'),
+      undefined,
+    ],
+    [
+      'an LLM-filled setVariables with available when',
+      'set_flag: @utils.setVariables\n                description: "d"\n                with flag = ...\n                available when @variables.flag',
+      T(
+        'set_flag',
+        "It is a tool whose input 'flag' is filled by the LLM, so it has no deterministic equivalent."
+      ),
+      undefined,
+    ],
+    [
+      'an alias of an undefined action',
+      'set_flag: @actions.Missing',
+      GENERIC.replace('NAME', 'set_flag'),
+      undefined,
+    ],
+    [
+      'a setVariables without clauses',
+      'set_flag: @utils.setVariables\n                description: "d"',
+      GENERIC.replace('NAME', 'set_flag'),
+      undefined,
+    ],
+  ])(
+    'suggests the replacement for %s',
+    (_label, action, message, replacement) => {
+      const diagnostics = runTargetDiagnostics(
+        `
+config:
+    developer_name: "T"
+start_agent main:
+    description: "Main"
+    actions:
+        Lookup:
+            description: "Look up"
+            target: "flow://Lookup"
+    before_reasoning:
+        run @actions.set_flag
+    reasoning:
+        instructions: ->
+            | Help.
+        actions:
+            ${action}
+subagent other:
+    description: "Other"
+`
+      );
+      expect(diagnostics.map(d => d.message)).toEqual([message]);
+      expect(diagnostics[0].data?.replacement).toEqual(replacement);
     }
   );
 
@@ -61,7 +213,9 @@ describe('run target', () => {
         `            go_next: @utils.transition to @subagent.other\n                description: "Go"`
       )
     );
-    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics.map(d => d.message)).toEqual([
+      T('go_next', "Use 'transition to @subagent.other' instead."),
+    ]);
   });
 
   it('rejects run on a reasoning-only key nested in a reasoning action', () => {
@@ -74,7 +228,10 @@ describe('run target', () => {
       )
     );
     expect(diagnostics.map(d => d.message)).toEqual([
-      subagentUnknownActionMessage('escalate_to_human'),
+      T(
+        'escalate_to_human',
+        "Use 'escalate' instead (inside a procedure '->' block)."
+      ),
     ]);
   });
 

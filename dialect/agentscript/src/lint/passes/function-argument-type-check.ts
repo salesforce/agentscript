@@ -285,8 +285,7 @@ export function functionArgumentTypeCheckRule(): LintPass {
 
         for (const finding of validate(args)) {
           const cst = (finding.arg as unknown as AstNodeLike).__cst as
-            | CstMeta
-            | undefined;
+            CstMeta | undefined;
           if (!cst) continue;
 
           attachDiagnostic(

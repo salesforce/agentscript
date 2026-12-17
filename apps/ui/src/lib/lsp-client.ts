@@ -55,11 +55,9 @@ export class AgentScriptLspClient {
   private readonly documents = new Map<string, LspDocumentState>();
   private readonly diagnosticsByUri = new Map<string, Diagnostic[]>();
   private diagnosticsListener:
-    | ((params: PublishDiagnosticsParams) => void)
-    | null = null;
+    ((params: PublishDiagnosticsParams) => void) | null = null;
   private compileResultListener:
-    | ((params: CompileResultParams) => void)
-    | null = null;
+    ((params: CompileResultParams) => void) | null = null;
 
   constructor(worker: Worker) {
     this.worker = worker;

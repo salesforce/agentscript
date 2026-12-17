@@ -1,32 +1,32 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: ParseError
 
+Defined in: [monaco/src/parser-worker.ts:52](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L52)
+
 ## Properties
 
 ### data?
 
-> `optional` **data**: `object`
+> `optional` **data?**: `object`
+
+Defined in: [monaco/src/parser-worker.ts:60](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L60)
 
 Additional diagnostic data for tooling
 
 #### context?
 
-> `optional` **context**: `string`
+> `optional` **context?**: `string`
 
 What construct was being parsed (parent node type)
 
 #### found?
 
-> `optional` **found**: `string`
+> `optional` **found?**: `string`
 
 What was found instead
-
-#### Defined in
-
-[monaco/src/parser-worker.ts:60](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L60)
 
 ---
 
@@ -34,9 +34,7 @@ What was found instead
 
 > **message**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:57](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L57)
+Defined in: [monaco/src/parser-worker.ts:57](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L57)
 
 ---
 
@@ -44,15 +42,17 @@ What was found instead
 
 > **range**: `object`
 
+Defined in: [monaco/src/parser-worker.ts:53](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L53)
+
 #### end
 
 > **end**: `object`
 
-#### end.character
+##### end.character
 
 > **character**: `number`
 
-#### end.line
+##### end.line
 
 > **line**: `number`
 
@@ -60,17 +60,13 @@ What was found instead
 
 > **start**: `object`
 
-#### start.character
+##### start.character
 
 > **character**: `number`
 
-#### start.line
+##### start.line
 
 > **line**: `number`
-
-#### Defined in
-
-[monaco/src/parser-worker.ts:53](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L53)
 
 ---
 
@@ -78,6 +74,4 @@ What was found instead
 
 > **source**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:58](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L58)
+Defined in: [monaco/src/parser-worker.ts:58](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L58)

@@ -1,4 +1,4 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
@@ -6,11 +6,15 @@
 
 > **parseAndGetErrors**(`code`): `Promise`\<[`ParseError`](../interfaces/ParseError.md)[]\>
 
+Defined in: [monaco/src/parser-api.ts:141](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-api.ts#L141)
+
 Parse AgentScript and extract syntax errors
 
 ## Parameters
 
-• **code**: `string`
+### code
+
+`string`
 
 The AgentScript source code to parse
 
@@ -19,7 +23,3 @@ The AgentScript source code to parse
 `Promise`\<[`ParseError`](../interfaces/ParseError.md)[]\>
 
 Array of syntax errors
-
-## Defined in
-
-[monaco/src/parser-api.ts:141](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-api.ts#L141)

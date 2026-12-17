@@ -1,10 +1,12 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Function: initializeParser()
 
 > **initializeParser**(): `Promise`\<`void`\>
+
+Defined in: [monaco/src/parser-api.ts:70](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-api.ts#L70)
 
 Initialize the parser (via worker)
 
@@ -17,7 +19,3 @@ Promise that resolves when initialization is complete
 ## Throws
 
 If initialization fails
-
-## Defined in
-
-[monaco/src/parser-api.ts:70](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-api.ts#L70)

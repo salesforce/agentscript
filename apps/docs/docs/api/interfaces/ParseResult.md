@@ -1,28 +1,26 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: ParseResult
 
+Defined in: [monaco/src/worker-parser.ts:30](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L30)
+
 ## Properties
 
 ### error?
 
-> `optional` **error**: `string`
+> `optional` **error?**: `string`
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:33](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L33)
+Defined in: [monaco/src/worker-parser.ts:33](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L33)
 
 ---
 
 ### rootNode?
 
-> `optional` **rootNode**: [`SerializedNode`](SerializedNode.md)
+> `optional` **rootNode?**: [`SerializedNode`](SerializedNode.md)
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:32](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L32)
+Defined in: [monaco/src/worker-parser.ts:32](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L32)
 
 ---
 
@@ -30,6 +28,4 @@
 
 > **success**: `boolean`
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:31](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L31)
+Defined in: [monaco/src/worker-parser.ts:31](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L31)

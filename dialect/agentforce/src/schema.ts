@@ -58,6 +58,7 @@ import {
 } from '@agentscript/agentscript-dialect';
 
 import { A2UIBlock } from './a2ui.js';
+import { ScalarValue } from './scalar-value.js';
 import { ConnectionCapabilitiesBlock } from './connection-capabilities.js';
 import {
   COMMERCE_SHOPPER_SCHEMA,
@@ -254,10 +255,28 @@ const ContextMemoryPromptsBlock = Block('ContextMemoryPromptsBlock', {
   'Optional overrides for prompts used in semantic memory operations. Unspecified prompts use the shared defaults.'
 );
 
+const ContextMemoryUserAgentScopedSharingBlock = Block(
+  'ContextMemoryUserAgentScopedSharingBlock',
+  {
+    enabled: BooleanValue.describe(
+      "Indicates whether each agent's user-agent scoped memories are shared with other agents."
+    ).required(),
+  }
+).describe(
+  "Shares each agent's user-agent scoped memories (its memories about a user) with other agents."
+);
+
+const ContextMemorySharingBlock = Block('ContextMemorySharingBlock', {
+  user_agent_scoped: ContextMemoryUserAgentScopedSharingBlock,
+}).describe(
+  'Opt-in sharing of memories with other agents. Memories are not shared unless a scope is enabled.'
+);
+
 const ContextMemorySemanticBlock = Block('ContextMemorySemanticBlock', {
   prompts: ContextMemoryPromptsBlock.describe(
     'Optional overrides for prompts used in semantic memory operations. Unspecified prompts use the shared defaults.'
   ),
+  sharing: ContextMemorySharingBlock,
 }).describe(
   'Optional overrides for semantic memory configuration. Unspecified settings use their default values.'
 );
@@ -460,6 +479,16 @@ const AFConfigBlock = ConfigBlock.extend(
     }).describe(
       'Billing configuration for the agent. Only supported for AgentforceServiceAgent.'
     ),
+    isolation: Block('IsolationConfig', {
+      mode: StringValue.describe(
+        'Isolation mode for the agent. "microvm" runs the agent\'s skills, scripts, files, and MCP servers in a micro virtual machine.'
+      )
+        .accepts(['StringLiteral'])
+        .enum(['microvm'])
+        .required(),
+    }).describe(
+      'Optional isolation configuration. When omitted, the agent runs without a virtual machine.'
+    ),
   },
   {
     wildcardPrefixes: [
@@ -476,6 +505,8 @@ const AFConfigBlock = ConfigBlock.extend(
     enable_enhanced_event_logs: True
     file_upload:
         mode: "auto"
+    isolation:
+        mode: "microvm"
     additional_parameter__reset_to_initial_node: True`
 );
 
@@ -1103,6 +1134,58 @@ export const ConnectionBlock = NamedBlock(
 
 export const ConnectionsBlock = NamedCollectionBlock(ConnectionBlock);
 
+const McpServerHeadersBlock = Block(
+  'McpServerHeadersBlock',
+  {},
+  {
+    wildcardPrefixes: [{ prefix: '', fieldType: NullableStringValue }],
+  }
+).describe(
+  'HTTP headers sent with requests to this server, keyed by header name. Header names keep their authored spelling; quote names that contain a hyphen (e.g., "x-trace": "on"). Values are strings or None.'
+);
+
+const McpServerParamsBlock = Block(
+  'McpServerParamsBlock',
+  {},
+  {
+    wildcardPrefixes: [{ prefix: '', fieldType: ScalarValue }],
+  }
+).describe(
+  'Additional parameters passed to the runtime for this server, as key-value pairs. Values must be strings, numbers, booleans, or None.'
+);
+
+export const McpServerBlock = NamedBlock('McpServerBlock', {
+  target: StringValue.describe(
+    'Registry reference to the MCP server, in the form "mcp://<Registry_Name>". The Registry entry defines the server connection and the tools allowlisted for it.'
+  )
+    .minLength(1)
+    .required(),
+  read_timeout_seconds: NumberValue.describe(
+    'Read timeout in seconds for calls to this server. Must be a positive integer. When omitted, the runtime default applies.'
+  )
+    .exclusiveMin(0)
+    .multipleOf(1),
+  headers: McpServerHeadersBlock,
+  params: McpServerParamsBlock,
+}).describe('An MCP server the agent can connect to, keyed by server name.');
+
+export const McpServersBlock = NamedCollectionBlock(McpServerBlock)
+  .describe('Collection of MCP servers available to the agent.')
+  .example(
+    `mcp_servers:
+    weather_server:
+        target: "mcp://Weather"
+        read_timeout_seconds: 30
+        headers:
+            "x-trace": "on"
+            "X-Unset": None
+        params:
+            no_tool_validation: True
+            max_retries: 3
+    inventory_server:
+        target: "mcp://Inventory"`
+  );
+
 export const ModalityBlock = NamedBlock('ModalityBlock').variant(
   'voice',
   VoiceModalitySchema
@@ -1136,6 +1219,7 @@ export const AgentforceSchema = {
   ),
   knowledge: KnowledgeBlock,
   connection: ConnectionsBlock,
+  mcp_servers: McpServersBlock,
   connected_subagent: NamedCollectionBlock(ConnectedSubagentBlock),
   live: LiveBlock,
   modality: ModalitiesBlock,

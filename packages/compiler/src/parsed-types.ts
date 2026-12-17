@@ -48,8 +48,6 @@ export type ParsedTool = ParsedReasoningAction;
  * The compiler normalizes all to the same SubAgentNode output.
  */
 export type ParsedTopicLike = (
-  | ParsedTopic
-  | ParsedSubagent
-  | ParsedStartAgent
+  ParsedTopic | ParsedSubagent | ParsedStartAgent
 ) &
   Record<string, unknown>;

@@ -1,8 +1,10 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: ExtensionManifest
+
+Defined in: [monaco/src/lsp-extension.ts:49](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L49)
 
 ## Properties
 
@@ -10,9 +12,7 @@
 
 > **activationEvents**: `string`[]
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:57](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L57)
+Defined in: [monaco/src/lsp-extension.ts:64](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L64)
 
 ---
 
@@ -20,9 +20,11 @@
 
 > **contributes**: `object`
 
+Defined in: [monaco/src/lsp-extension.ts:57](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L57)
+
 #### configuration?
 
-> `optional` **configuration**: `any`
+> `optional` **configuration?**: `any`
 
 #### grammars
 
@@ -34,15 +36,11 @@
 
 #### semanticTokenModifiers?
 
-> `optional` **semanticTokenModifiers**: `any`[]
+> `optional` **semanticTokenModifiers?**: `any`[]
 
 #### semanticTokenTypes?
 
-> `optional` **semanticTokenTypes**: `any`[]
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:50](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L50)
+> `optional` **semanticTokenTypes?**: `any`[]
 
 ---
 
@@ -50,9 +48,7 @@
 
 > **description**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:45](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L45)
+Defined in: [monaco/src/lsp-extension.ts:52](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L52)
 
 ---
 
@@ -60,9 +56,7 @@
 
 > **displayName**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:44](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L44)
+Defined in: [monaco/src/lsp-extension.ts:51](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L51)
 
 ---
 
@@ -70,13 +64,11 @@
 
 > **engines**: `object`
 
+Defined in: [monaco/src/lsp-extension.ts:56](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L56)
+
 #### vscode
 
 > **vscode**: `string`
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:49](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L49)
 
 ---
 
@@ -84,9 +76,7 @@
 
 > **license**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:48](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L48)
+Defined in: [monaco/src/lsp-extension.ts:55](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L55)
 
 ---
 
@@ -94,9 +84,7 @@
 
 > **name**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:43](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L43)
+Defined in: [monaco/src/lsp-extension.ts:50](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L50)
 
 ---
 
@@ -104,9 +92,7 @@
 
 > **publisher**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:47](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L47)
+Defined in: [monaco/src/lsp-extension.ts:54](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L54)
 
 ---
 
@@ -114,6 +100,4 @@
 
 > **version**: `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:46](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L46)
+Defined in: [monaco/src/lsp-extension.ts:53](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L53)

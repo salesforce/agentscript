@@ -37,8 +37,7 @@ export function ActionDrawerContent({ data }: ActionDrawerContentProps) {
   const statements = (actionBlock.statements ?? []) as Statement[];
   const description = actionBlock.description as { value?: string } | undefined;
   const value = actionBlock.value as
-    | { object?: { name?: string }; property?: string }
-    | undefined;
+    { object?: { name?: string }; property?: string } | undefined;
 
   // Categorize statements
   const withClauses = statements.filter(s => s.__kind === 'WithClause');

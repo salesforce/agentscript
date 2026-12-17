@@ -6,7 +6,7 @@
  */
 
 /**
- * Skill shape validation.
+ * Skill validation.
  *
  * A skill is either *inline* (defines `instructions`) or *stored* (references a
  * `target` URI). This pass enforces:
@@ -17,23 +17,32 @@
  *                                               → diagnostic: invalid-skill-shape
  * 3. A `target`, when present, uses the `skill://` scheme.
  *                                               → diagnostic: invalid-skill-target
+ * 4. An orchestrator doesn't declare `reasoning.skills`. Under
+ *    `config.isolation` the compiler attaches every skill definition to it, so
+ *    this is an error. Otherwise the compiler ignores them, so this is a
+ *    warning.                                   → diagnostic: skills-not-supported-on-orchestrator
  */
 
 import type {
   AstNodeLike,
   AstRoot,
   LintPass,
-  NamedMap,
   PassStore,
 } from '@agentscript/language';
 import {
   attachDiagnostic,
+  isAstNodeLike,
   isNamedMap,
   lintDiagnostic,
   storeKey,
 } from '@agentscript/language';
 import { DiagnosticSeverity } from '@agentscript/types';
-import { extractStringValue, getBlockRange } from '../utils.js';
+import { isIsolated } from './isolation.js';
+import {
+  extractStringValue,
+  getBlockRange,
+  getFieldLineRange,
+} from '../utils.js';
 
 /**
  * URI pattern that reasoner uses to recognize that it's a SkillStore skill
@@ -45,19 +54,57 @@ class SkillTargetSchemePass implements LintPass {
   readonly id = storeKey('invalid-skill-target');
   readonly description =
     'A skill must define exactly one of `instructions` (inline) or ' +
-    `\`target\` (stored, ${SKILL_SCHEME}:// scheme); inline skills require a description.`;
+    `\`target\` (stored, ${SKILL_SCHEME}:// scheme); inline skills require a description. ` +
+    'An orchestrator must not declare reasoning.skills: an isolated one gets ' +
+    'every skill, and any other ignores them.';
 
   run(_store: PassStore, root: AstRoot): void {
     // Skill definitions live at the top level (`skill_definitions:`); subagents
     // reference them by name via `reasoning.skills`. Validate the definitions
     // once, where they are declared.
     const skills = root['skill_definitions'];
-    if (!isNamedMap(skills)) return;
-
-    for (const [skillName, skillBlock] of skills as NamedMap<unknown>) {
-      if (!skillBlock || typeof skillBlock !== 'object') continue;
-      checkSkillDefinition(skillName, skillBlock as AstNodeLike);
+    if (isNamedMap(skills)) {
+      for (const [skillName, skillBlock] of skills) {
+        if (!skillBlock || typeof skillBlock !== 'object') continue;
+        checkSkillDefinition(skillName, skillBlock as AstNodeLike);
+      }
     }
+
+    checkOrchestratorSkills(root['orchestrator'], isIsolated(root));
+  }
+}
+
+/**
+ * Report `reasoning.skills` on an orchestrator. An isolated orchestrator gets
+ * every skill definition, so it takes no skill references (error). Any other
+ * orchestrator gets no skills, and the compiler drops them (warning).
+ */
+function checkOrchestratorSkills(
+  orchestrators: unknown,
+  isolated: boolean
+): void {
+  if (!isNamedMap(orchestrators)) return;
+  for (const [name, block] of orchestrators) {
+    if (!isAstNodeLike(block)) continue;
+    const reasoning = (block as Record<string, unknown>)['reasoning'];
+    if (!isAstNodeLike(reasoning)) continue;
+    const skills = (reasoning as Record<string, unknown>)['skills'];
+    if (!isAstNodeLike(skills)) continue;
+
+    attachDiagnostic(
+      skills,
+      lintDiagnostic(
+        getFieldLineRange(skills),
+        isolated
+          ? `Orchestrator '${name}' declares reasoning.skills, but every skill ` +
+              `definition is attached to the orchestrator. Remove reasoning.skills.`
+          : `Orchestrator '${name}' declares reasoning.skills, which is ignored. ` +
+              `Only an orchestrator in an agent that sets config.isolation gets ` +
+              `skills. Remove reasoning.skills.`,
+        isolated ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+        'skills-not-supported-on-orchestrator'
+      )
+    );
   }
 }
 

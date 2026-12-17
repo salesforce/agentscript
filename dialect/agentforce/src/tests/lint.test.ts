@@ -15,6 +15,7 @@ import {
   ALLOWED_AGENT_TYPES,
   NON_PUBLIC_AGENT_TYPES,
 } from '../lint/agent-types.js';
+import { UNSUPPORTED_WELCOME_JINJA_TAG_MESSAGE } from '../lint/passes/system-message-variables.js';
 
 function createLintEngine() {
   return new LintEngine({ passes: defaultRules() });
@@ -888,7 +889,7 @@ start_agent main:
     }
   );
 
-  it.each(['0', '-1', '0.0001'])(
+  it.each(['0', '0.0001'])(
     'rejects expiration %s below one millisecond',
     expiration => {
       expect(
@@ -898,6 +899,17 @@ start_agent main:
       ).toBe(true);
     }
   );
+
+  it('rejects a negative expiration as a type-mismatch only', () => {
+    // `-1` is a unary expression, not a number literal. The type-mismatch is
+    // the only error; no constraint is checked against the parse placeholder.
+    const codes = new Set(
+      runLint(source('-1', 'fire_and_forget'))
+        .filter(d => d.severity === DiagnosticSeverity.Error)
+        .map(d => d.code)
+    );
+    expect([...codes]).toEqual(['type-mismatch']);
+  });
 
   it('rejects expiration outside safe millisecond range', () => {
     expect(
@@ -1100,6 +1112,76 @@ start_agent main:
       |Do it
 `);
     const errors = diagnostics.filter(d => d.code === 'invalid-skill-shape');
+    expect(errors).toHaveLength(0);
+  });
+
+  it('reports skills-not-supported-on-orchestrator for orchestrator reasoning.skills', () => {
+    const diagnostics = runSecurityLint(`
+skill_definitions:
+  helper:
+    target: "skill://Helper_v1"
+
+orchestrator agent:
+  reasoning:
+    instructions: ->
+      |Do it
+    skills:
+      helper_skill: @skill_definitions.helper
+`);
+    const errors = diagnostics.filter(
+      d => d.code === 'skills-not-supported-on-orchestrator'
+    );
+    expect(errors).toHaveLength(1);
+    // Not isolated: the compiler drops the skills, so it's only a warning.
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Warning);
+    expect(errors[0].message).toContain("Orchestrator 'agent'");
+    expect(errors[0].message).toContain('which is ignored');
+    expect(errors[0].range.start).toEqual({ line: 9, character: 4 });
+  });
+
+  it('reports skills-not-supported-on-orchestrator as an error under isolation', () => {
+    const diagnostics = runSecurityLint(`
+config:
+  developer_name: "test_agent"
+  agent_type: "AgentforceEmployeeAgent"
+  isolation:
+    mode: "microvm"
+
+skill_definitions:
+  helper:
+    target: "skill://Helper_v1"
+
+orchestrator agent:
+  reasoning:
+    instructions: ->
+      |Do it
+    skills:
+      helper_skill: @skill_definitions.helper
+`);
+    const errors = diagnostics.filter(
+      d => d.code === 'skills-not-supported-on-orchestrator'
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(errors[0].message).toContain(
+      'every skill definition is attached to the orchestrator'
+    );
+  });
+
+  it('allows an orchestrator without reasoning.skills', () => {
+    const diagnostics = runSecurityLint(`
+skill_definitions:
+  helper:
+    target: "skill://Helper_v1"
+
+orchestrator agent:
+  reasoning:
+    instructions: ->
+      |Do it
+`);
+    const errors = diagnostics.filter(
+      d => d.code === 'skills-not-supported-on-orchestrator'
+    );
     expect(errors).toHaveLength(0);
   });
 });
@@ -1733,6 +1815,268 @@ variables:
     );
     expect(errors).toHaveLength(1);
     expect(errors[0].message).toContain("'visit_count'");
+  });
+
+  it('flags mutable variables in a welcome block condition and text', () => {
+    const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @variables.is_member:
+        | Welcome back {!@variables.first_name}!
+      else:
+        | Visits: {!@variables.visit_count}
+    error: "Error"
+
+variables:
+  is_member: mutable boolean
+  first_name: linked string
+    source: @MessagingEndUser.ContactId
+    description: "First name"
+  visit_count: mutable number
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'system-message-mutable-variable'
+    );
+    expect(errors.map(e => e.message)).toEqual([
+      expect.stringContaining("'is_member'"),
+      expect.stringContaining("'visit_count'"),
+    ]);
+  });
+
+  it('allows linked variables in a welcome block', () => {
+    const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @variables.first_name != "":
+        | Hello {!@variables.first_name}!
+    error: "Error"
+
+variables:
+  first_name: linked string
+    source: @MessagingEndUser.ContactId
+    description: "First name"
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'system-message-mutable-variable'
+    );
+    expect(errors).toHaveLength(0);
+  });
+
+  it.each([
+    ['@outputs.answer', '@outputs.answer'],
+    ['@system_variables.user_input == "hi"', '@system_variables.user_input'],
+    ['@outputs["answer"]', '@outputs["answer"]'],
+    [
+      '@system_variables["user_input"] == "hi"',
+      '@system_variables["user_input"]',
+    ],
+  ])(
+    'flags %s in a welcome block condition, which is not known when the welcome renders',
+    (condition, reference) => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if ${condition}:
+        | Hello
+    error: "Error"
+`);
+
+      const errors = diagnostics.filter(
+        d => d.code === 'unsupported-welcome-condition'
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toContain(`'${reference}'`);
+      expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    }
+  );
+
+  it('allows welcome block conditions on variables and session-start system variables', () => {
+    const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @variables.first_name != "":
+        | Hello {!@variables.first_name}!
+      else if @system_variables.current_modality == "voice":
+        | Thanks for calling.
+      else if @system_variables["current_connection"] == "ecv2":
+        | Hi!
+      else:
+        | Hello!
+    error: "Error"
+
+variables:
+  first_name: linked string
+    source: @MessagingEndUser.ContactId
+    description: "First name"
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'unsupported-welcome-condition')
+    ).toHaveLength(0);
+  });
+
+  it.each([
+    ['transition to @subagent.main'],
+    ['set @variables.first_name = "x"'],
+  ])('flags %s in a welcome block', statement => {
+    const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      | Hello
+      if @variables.first_name != "":
+        ${statement}
+    error: "Error"
+
+variables:
+  first_name: linked string
+    source: @MessagingEndUser.ContactId
+    description: "First name"
+`);
+
+    const errors = diagnostics.filter(
+      d => d.code === 'unsupported-welcome-statement'
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+  });
+
+  it('does not flag text and if/else in a welcome block', () => {
+    const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      | Hello
+      if @system_variables.current_modality == "voice":
+        | Thanks for calling.
+      else:
+        | Hi!
+    error: "Error"
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'unsupported-welcome-statement')
+    ).toHaveLength(0);
+  });
+
+  describe('jinja tags in a welcome block', () => {
+    const VARIABLES = `
+variables:
+  tier: mutable string = "gold"
+  linked_v: linked string
+    source: @MessagingEndUser.ContactId
+    description: "Linked"
+`;
+
+    const jinjaTagErrors = (diagnostics: Diagnostic[]) =>
+      diagnostics.filter(d => d.code === 'unsupported-welcome-jinja-tag');
+
+    it.each([
+      ['{% if %}', '{% if system.current_connection == "ecv2" %}A{% endif %}'],
+      ['{%- if %}', '{%- if true -%}A{%- endif -%}'],
+      ['{% for %}', '{% for item in items %}{{item}}{% endfor %}'],
+    ])('flags a %s tag in an if branch', (_label, text) => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @system_variables.current_modality == "voice":
+        | Hi ${text}
+    error: "Error"
+`);
+
+      const errors = jinjaTagErrors(diagnostics);
+      expect(errors).toHaveLength(1);
+      expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+      expect(errors[0].message).toBe(UNSUPPORTED_WELCOME_JINJA_TAG_MESSAGE);
+    });
+
+    it('flags a jinja tag in an else branch', () => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @system_variables.current_modality == "voice":
+        | Thanks for calling.
+      else:
+        | {% if true %}Hi{% endif %}
+    error: "Error"
+`);
+
+      expect(jinjaTagErrors(diagnostics)).toHaveLength(1);
+    });
+
+    it('flags a jinja tag outside the if', () => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      | {% if true %}Hi{% endif %}
+      if @system_variables.current_modality == "voice":
+        | Thanks for calling.
+    error: "Error"
+`);
+
+      expect(jinjaTagErrors(diagnostics)).toHaveLength(1);
+    });
+
+    it('flags a line once when {!...} splits its text', () => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @variables.linked_v != "":
+        | {% if x == {!@variables.linked_v} %}A{% endif %}
+    error: "Error"
+${VARIABLES}`);
+
+      expect(jinjaTagErrors(diagnostics)).toHaveLength(1);
+    });
+
+    it.each([
+      [
+        'a string welcome',
+        `welcome: "Hi {% if system.current_connection == 'ecv2' %}A{% endif %}"`,
+      ],
+      [
+        'a | welcome',
+        `welcome: |
+      Hi {% if system.current_connection == "ecv2" %}A{% endif %}`,
+      ],
+      [
+        'a -> welcome with only text',
+        `welcome: ->
+      | Hi {% if system.current_connection == "ecv2" %}A{% endif %}`,
+      ],
+    ])('allows jinja tags in %s', (_label, welcome) => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    ${welcome}
+    error: "Error"
+`);
+
+      expect(jinjaTagErrors(diagnostics)).toHaveLength(0);
+    });
+
+    it('allows {{ }} output in an if branch', () => {
+      const diagnostics = runSecurityLint(`
+system:
+  messages:
+    welcome: ->
+      if @variables.linked_v != "":
+        | Hi {{state.tier}}
+    error: "Error"
+${VARIABLES}`);
+
+      expect(jinjaTagErrors(diagnostics)).toHaveLength(0);
+    });
   });
 
   it('flags mutable variable in error message', () => {
@@ -4466,6 +4810,247 @@ subagent main:
 // ============================================================================
 
 describe('voice language validation', () => {
+  describe('smart-format enables punctuate', () => {
+    const CODE = 'voice-smart-format-enables-punctuate';
+    const lintParams = (params: string, extra = '') =>
+      runSecurityLint(`
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  inbound:
+    model:
+      id: "nova-3"
+      parameters:
+${params}
+${extra}
+start_agent main:
+  description: "Main"
+`).filter(d => d.code === CODE);
+
+    it.each(['True', '"true"', '"TRUE"'])(
+      'reports information when smart-format is %s and punctuate is not set',
+      value => {
+        const found = lintParams(`        "smart-format": ${value}`);
+        expect(found).toHaveLength(1);
+        expect(found[0].severity).toBe(DiagnosticSeverity.Information);
+        expect(found[0].message).toContain('punctuate');
+      }
+    );
+
+    it.each(['False', '"false"'])(
+      'does not warn when smart-format is %s',
+      value => {
+        expect(lintParams(`        "smart-format": ${value}`)).toHaveLength(0);
+      }
+    );
+
+    // smart-format x punctuate matrix
+    it.each([
+      { smart: 'False', punctuate: 'False', warns: false },
+      { smart: 'False', punctuate: 'True', warns: false },
+      { smart: 'False', punctuate: undefined, warns: false },
+      { smart: 'True', punctuate: 'False', warns: true },
+      { smart: 'True', punctuate: 'True', warns: false },
+      { smart: 'True', punctuate: undefined, warns: true },
+    ])(
+      'smart-format $smart with punctuate $punctuate: warns=$warns',
+      ({ smart, punctuate, warns }) => {
+        const lines = [`        "smart-format": ${smart}`];
+        if (punctuate) lines.push(`        punctuate: ${punctuate}`);
+        expect(lintParams(lines.join('\n'))).toHaveLength(warns ? 1 : 0);
+      }
+    );
+
+    it('says punctuate will be turned on, and how to make it explicit, when it is not set', () => {
+      const [d] = lintParams('        "smart-format": True');
+      expect(d.message).toContain("'punctuate' will be turned on.");
+      expect(d.message).toContain("Set 'punctuate' to True");
+      expect(d.message).not.toContain('override');
+    });
+
+    it('warns (not just informs) when punctuate is explicitly false', () => {
+      const [d] = lintParams(
+        '        "smart-format": True\n        punctuate: False'
+      );
+      expect(d.severity).toBe(DiagnosticSeverity.Warning);
+      expect(d.message).toContain("Turn off 'smart-format'");
+    });
+
+    it('says punctuate is turned on despite false when it is set to false', () => {
+      const [d] = lintParams(
+        '        "smart-format": True\n        punctuate: False'
+      );
+      expect(d.message).toContain('even though it is set to false');
+    });
+
+    it('treats a string "true" punctuate as on', () => {
+      expect(
+        lintParams('        "smart-format": True\n        punctuate: "true"')
+      ).toHaveLength(0);
+    });
+
+    it('also recognizes the underscore spelling', () => {
+      expect(lintParams('        smart_format: True')).toHaveLength(1);
+    });
+
+    it.each(['False', 'True'])(
+      'does not warn without smart-format, whatever punctuate is (%s)',
+      punctuate => {
+        expect(lintParams(`        punctuate: ${punctuate}`)).toHaveLength(0);
+      }
+    );
+
+    it('does not inherit smart-format from the agent level into a language', () => {
+      const found = runSecurityLint(`
+language:
+  default_locale: "en_US"
+  additional_locales:
+    - "fr_CA"
+
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  language:
+    default_locale: "en_US"
+    additional_locales:
+      - "fr_CA"
+  inbound:
+    model:
+      parameters:
+        "smart-format": True
+        punctuate: True
+  language_settings:
+    fr_CA:
+      inbound:
+        model:
+          parameters:
+            punctuate: False
+
+start_agent main:
+  description: "Main"
+`).filter(d => d.code === CODE);
+      expect(found).toHaveLength(0);
+    });
+
+    it('does not warn without smart-format', () => {
+      expect(lintParams('        numerals: True')).toHaveLength(0);
+    });
+
+    describe('in language_settings', () => {
+      const lintLanguage = (params: string, topLevel = '') =>
+        runSecurityLint(`
+language:
+  default_locale: "en_US"
+  additional_locales:
+    - "fr_CA"
+
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  language:
+    default_locale: "en_US"
+    additional_locales:
+      - "fr_CA"
+${topLevel}  language_settings:
+    fr_CA:
+      inbound:
+        model:
+          parameters:
+${params}
+
+start_agent main:
+  description: "Main"
+`).filter(d => d.code === CODE);
+
+      it.each([
+        { smart: 'False', punctuate: 'False', warns: false },
+        { smart: 'False', punctuate: 'True', warns: false },
+        { smart: 'False', punctuate: undefined, warns: false },
+        { smart: 'True', punctuate: 'False', warns: true },
+        { smart: 'True', punctuate: 'True', warns: false },
+        { smart: 'True', punctuate: undefined, warns: true },
+      ])(
+        'smart-format $smart with punctuate $punctuate: warns=$warns',
+        ({ smart, punctuate, warns }) => {
+          const lines = [`            "smart-format": ${smart}`];
+          if (punctuate) lines.push(`            punctuate: ${punctuate}`);
+          expect(lintLanguage(lines.join('\n'))).toHaveLength(warns ? 1 : 0);
+        }
+      );
+
+      it.each([
+        { punctuate: undefined, text: 'will be turned on.' },
+        { punctuate: 'False', text: 'even though it is set to false' },
+      ])(
+        'names the language in the message (punctuate $punctuate)',
+        ({ punctuate, text }) => {
+          const lines = ['            "smart-format": True'];
+          if (punctuate) lines.push(`            punctuate: ${punctuate}`);
+          const [d] = lintLanguage(lines.join('\n'));
+          expect(d.message).toContain("for language 'fr_CA'");
+          expect(d.message).toContain(text);
+        }
+      );
+
+      it('does not name a language for the agent-level model', () => {
+        const [d] = lintParams('        "smart-format": True');
+        expect(d.message).not.toContain('for language');
+      });
+
+      it('recognizes the underscore spelling', () => {
+        expect(lintLanguage('            smart_format: True')).toHaveLength(1);
+      });
+
+      it('reports each language and the agent-level model separately', () => {
+        const found = runSecurityLint(`
+language:
+  default_locale: "en_US"
+  additional_locales:
+    - "fr_CA"
+    - "de_DE"
+
+config:
+  agent_name: "TestAgent"
+
+modality voice:
+  language:
+    default_locale: "en_US"
+    additional_locales:
+      - "fr_CA"
+      - "de_DE"
+  inbound:
+    model:
+      parameters:
+        "smart-format": True
+  language_settings:
+    fr_CA:
+      inbound:
+        model:
+          parameters:
+            "smart-format": True
+    de_DE:
+      inbound:
+        model:
+          parameters:
+            "smart-format": True
+            punctuate: True
+
+start_agent main:
+  description: "Main"
+`).filter(d => d.code === CODE);
+        // agent level and fr_CA warn; de_DE has punctuate on
+        expect(found).toHaveLength(2);
+        expect(found.filter(d => d.message.includes("'fr_CA'"))).toHaveLength(
+          1
+        );
+        expect(found.some(d => d.message.includes("'de_DE'"))).toBe(false);
+      });
+    });
+  });
+
   describe('voice pronunciations with multiple languages', () => {
     const lintVoice = (voiceLanguage: string, outbound: string) =>
       runSecurityLint(`
@@ -5378,5 +5963,43 @@ start_agent main:
     );
     expect(mixingErrors).toHaveLength(1);
     expect(mixingErrors[0].message).toContain("'voice_id'");
+  });
+});
+
+// ============================================================================
+// unused-variable and @utils.setVariables writes
+// ============================================================================
+
+describe('unused-variable with @utils.setVariables', () => {
+  const source = (setVariablesBody: string): string => `
+variables:
+  first_name: mutable string = ""
+  really_unused: mutable string = ""
+subagent main:
+  description: "Main"
+  reasoning:
+    instructions: ->
+      |Do something
+    actions:
+      capture: @utils.setVariables
+        description: "Capture"
+${setVariablesBody}
+`;
+
+  function unusedNames(body: string): string[] {
+    return runSecurityLint(source(body))
+      .filter(d => d.code === 'unused-variable')
+      .map(d => d.message);
+  }
+
+  it.each([
+    ['with ellipsis', '        with first_name = ...'],
+    ['with literal', '        with first_name = "x"'],
+    ['set literal', '        set @variables.first_name = "x"'],
+  ])('does not flag a variable assigned only via %s', (_label, body) => {
+    const messages = unusedNames(body);
+    expect(messages.some(m => m.includes("'first_name'"))).toBe(false);
+    // A genuinely unused variable still warns.
+    expect(messages.some(m => m.includes("'really_unused'"))).toBe(true);
   });
 });

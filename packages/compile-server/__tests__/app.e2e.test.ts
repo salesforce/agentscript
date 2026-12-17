@@ -12,7 +12,7 @@
 // bundled in this workspace, driven over HTTP via supertest. This mirrors the
 // scenarios in the external service's run-e2e-tests.sh — minimal compile and
 // compile-from-file — but in-process, so no Docker or running server is needed.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -102,4 +102,54 @@ describe('e2e: POST /parseAndCompile — real compilation', () => {
     expect(res.body.errors[0]).toHaveProperty('errorType');
     expect(res.body.errors[0]).toHaveProperty('description');
   });
+});
+
+describe('e2e: POST /parseAndCompile — result cache', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Each source gets a trailing comment so no earlier test has cached it.
+  it.each([
+    ['example.agent', 'success'],
+    ['invalid source', 'failure'],
+  ])(
+    'serves a repeated %s from the cache, identical to the fresh compile',
+    async (name, status) => {
+      const source =
+        name === 'example.agent'
+          ? readFileSync(join(__dirname, 'example.agent'), 'utf-8')
+          : 'this is not valid agentscript :::';
+      const send = () =>
+        request(app)
+          .post('/parseAndCompile')
+          .send({
+            assets: [
+              {
+                type: 'AgentScript',
+                name: 'AgentScript',
+                content: `${source}\n# result cache e2e\n`,
+              },
+            ],
+            afScriptVersion: '2.1.3',
+          });
+      const stdout = vi
+        .spyOn(console, 'log')
+        .mockImplementation(() => undefined);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const fresh = await send();
+      const cached = await send();
+
+      expect(fresh.body.status).toBe(status);
+      expect(cached.status).toBe(fresh.status);
+      expect(cached.headers['content-type']).toBe(
+        fresh.headers['content-type']
+      );
+      expect(cached.text).toBe(fresh.text);
+      expect(stdout.mock.calls.flat().join('\n')).toContain(
+        'parseAndCompile.cache_hit'
+      );
+    }
+  );
 });

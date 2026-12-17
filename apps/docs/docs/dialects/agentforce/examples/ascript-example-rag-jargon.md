@@ -174,12 +174,13 @@ This example adds a custom field to the Knowledge layout. If your organization a
 3. Select **Fields & Relationships** then click **New**.
 4. Select **Text Area** (Long) and click **Next**.
 5. Enter this information:
-   | Field | Value |
-   | :---- | :---- |
-   | Field Label | `Alternate Product Names` |
-   | Description | `New or alternate names, acronyms, and slang terms for products`|
-   | Visible lines| `40` |
-   | Field Name | Accept `Alternate_Product_Names__c`|
+
+   | Field         | Value                                                            |
+   | :------------ | :--------------------------------------------------------------- |
+   | Field Label   | `Alternate Product Names`                                        |
+   | Description   | `New or alternate names, acronyms, and slang terms for products` |
+   | Visible lines | `40`                                                             |
+   | Field Name    | Accept `Alternate_Product_Names__c`                              |
 
 6. Leave all other fields the same and click **Next**.
 7. Ensure the new field is visible to the Einstein Agent User and click **Next**.
@@ -303,13 +304,13 @@ You'll use the Old2NewProductNames variable to store the mapped product names th
 
 1. In your agent's Explorer panel, click **Variables**.
 2. In the upper right of the Canvas, click **New**, then select **Create Custom Variable**.
-3. Use these values to create your variable.  
-   | Field | Value |
-   |-----------------|-----------------------------------------------------|
-   | Name and API Name | Old2NewProductNames |
-   | Data Type | String |
-   | Description | Maps the old product names to the new product names. |
-   | Default value | NotRun |
+3. Use these values to create your variable.
+   | Field             | Value                                                |
+   | ----------------- | ---------------------------------------------------- |
+   | Name and API Name | Old2NewProductNames                                  |
+   | Data Type         | String                                               |
+   | Description       | Maps the old product names to the new product names. |
+   | Default value     | NotRun                                               |
 4. Click **Create**, then save your agent.
 
 Your **Old2NewProductNames** variable is created.
@@ -318,11 +319,11 @@ Your **Old2NewProductNames** variable is created.
 
 1. In Agentforce Builder, from the Explorer tab, expand **Subagents** \> **General FAQ.**
 2. Click the **plus sign** **(+)** next to General FAQ and select **Create New Action**.
-3. Set these fields on your action.  
-   | Field | Value |
-   |---------------|-------------------------------|
-   | Action Name | GetNewProductNames |
-   | Description | Get the new names for products.|
+3. Set these fields on your action.
+   | Field       | Value                           |
+   | ----------- | ------------------------------- |
+   | Action Name | GetNewProductNames              |
+   | Description | Get the new names for products. |
 4. Click **Create and Open**.
 5. For the reference action type, select **Flow**.
 6. For the reference action, select your **Alternate Product Names** flow.

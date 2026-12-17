@@ -791,6 +791,20 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
         "A 'with' clause param in @utils.setVariables targets a variable that is not mutable.",
     },
   ],
+  'set-variables-set-form': [
+    {
+      code: 'set-variables-set-ellipsis',
+      severity: 'error',
+      description:
+        "A 'set @variables.X = ...' in @utils.setVariables would assign the literal string '...'; '...' is only valid in a 'with' clause.",
+    },
+    {
+      code: 'set-variables-prefer-with',
+      severity: 'information',
+      description:
+        "A 'set @variables.X = <value>' in @utils.setVariables; the canonical form is 'with X = <value>'.",
+    },
+  ],
   'set-variables-chaining': [
     {
       code: 'set-variables-chained-action',
@@ -799,12 +813,24 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
         "A 'run' or 'transition to' clause (including one nested in an 'if') is chained onto @utils.setVariables; it is ignored at runtime.",
     },
   ],
-  'handoff-output-set': [
+  'transition-ignored-statements': [
+    {
+      code: 'transition-set-ignored',
+      severity: 'warning',
+      description:
+        'A `set` under `@utils.transition` is not supported and will not be applied.',
+    },
     {
       code: 'handoff-set-reads-outputs',
       severity: 'error',
       description:
-        "A set that reads @outputs on a transition to @connected_subagent is not applied. Move it to the connected agent's after_response.",
+        "A set that reads @outputs on a hand-off is not applied. Move it to the connected agent's after_response.",
+    },
+    {
+      code: 'transition-statement-ignored',
+      severity: 'warning',
+      description:
+        'A statement under `@utils.transition` is not supported and will not be applied.',
     },
   ],
   'render-rules': [
@@ -1032,6 +1058,18 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       severity: 'error',
       description:
         "A stored skill's 'target' is malformed or does not use the skill:// scheme.",
+    },
+    {
+      code: 'skills-not-supported-on-orchestrator',
+      severity: 'error',
+      description:
+        "An isolated orchestrator declares 'reasoning.skills'. Every skill definition is attached to it, so it takes no skill references.",
+    },
+    {
+      code: 'skills-not-supported-on-orchestrator',
+      severity: 'warning',
+      description:
+        "An orchestrator in an agent without config.isolation declares 'reasoning.skills'. The compiler ignores them, because only an isolated orchestrator gets skills.",
     },
   ],
   'invalid-memory-prompt-target': [
@@ -1278,6 +1316,24 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       description:
         'A system welcome/error message template references a variable that is not linked (or externally visible).',
     },
+    {
+      code: 'unsupported-welcome-condition',
+      severity: 'error',
+      description:
+        'A welcome block condition references a value that is not known when the session starts. Only @variables, @system_variables.current_connection, and @system_variables.current_modality are allowed.',
+    },
+    {
+      code: 'unsupported-welcome-statement',
+      severity: 'error',
+      description:
+        'A welcome block contains a statement other than message text or an if/else conditional.',
+    },
+    {
+      code: 'unsupported-welcome-jinja-tag',
+      severity: 'error',
+      description:
+        'A welcome block with an if/else uses a jinja tag ({% ... %}) in its text. Use if/else for conditions instead.',
+    },
   ],
   'system-instructions': [
     {
@@ -1306,7 +1362,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'subagent-unknown-action',
       severity: 'error',
       description:
-        "A subagent's `run @actions.X` names a reasoning action (an LLM-callable tool such as @utils.escalate) rather than an action defined in `actions`; there is no action to run.",
+        "A subagent's `run @actions.X` names a reasoning action (an LLM-callable tool such as @utils.escalate) rather than an action defined in `actions`; there is no action to run. The message gives the equivalent statement (`set`, `escalate`, `transition to`, `end_session`, or `run @actions.Y`) when one exists.",
     },
   ],
   'connected-agent/bound-inputs': [
@@ -1567,6 +1623,14 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
         'Several voice languages are configured and top-level outbound pronunciations are set; they apply to the default language only.',
     },
   ],
+  'voice-smart-format': [
+    {
+      code: 'voice-smart-format-enables-punctuate',
+      severity: 'information',
+      description:
+        'smart-format is enabled on the voice inbound model, which turns punctuate on. Reported as information when punctuate is not set, and as a warning when punctuate is explicitly false.',
+    },
+  ],
   'voice-version-mixing': [
     {
       code: 'voice-version-mixing',
@@ -1655,7 +1719,7 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'gba-only-bundles',
       severity: 'error',
       description:
-        "A 'bundles' block is used but the agent_type is not GoalBasedAgent.",
+        "A 'bundles' block is used but the agent_type is not GoalBasedAgent. Under config.isolation, the 'isolation' pass reports it instead.",
     },
     {
       code: 'gba-only-workflows',
@@ -1673,13 +1737,13 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       code: 'gba-only-actions',
       severity: 'error',
       description:
-        "An 'actions' block is used but the agent_type is not GoalBasedAgent.",
+        "An 'actions' block is used but the agent_type is not GoalBasedAgent. Under config.isolation, the 'isolation' pass reports it instead.",
     },
     {
       code: 'gba-only-orchestrator',
       severity: 'error',
       description:
-        "An 'orchestrator' block is used but the agent_type is not GoalBasedAgent.",
+        "An 'orchestrator' block is used but the agent_type is not GoalBasedAgent and config.isolation is not set.",
     },
     {
       code: 'gba-only-context-salesforce',
@@ -1710,6 +1774,86 @@ export const DIAGNOSTIC_CODES: Record<string, SerializedDiagnosticCode[]> = {
       severity: 'error',
       description:
         "A 'start_agent' block is not allowed in a GoalBasedAgent script; use 'orchestrator' as the entry point.",
+    },
+  ],
+  isolation: [
+    {
+      code: 'isolation-beta-notice',
+      severity: 'information',
+      description:
+        'config.isolation is set; isolation is a pilot or beta service subject to the Beta Services Terms.',
+    },
+    {
+      code: 'isolation-missing-orchestrator',
+      severity: 'error',
+      description:
+        "config.isolation is set but the script has no 'orchestrator' block, which is an isolated agent's only node.",
+    },
+    {
+      code: 'isolation-forbidden-start_agent',
+      severity: 'error',
+      description:
+        "A 'start_agent' block is used but config.isolation is set. An isolated agent's only node is its orchestrator.",
+    },
+    {
+      code: 'isolation-forbidden-subagent',
+      severity: 'error',
+      description:
+        "A 'subagent' block is used but config.isolation is set. An isolated agent's only node is its orchestrator.",
+    },
+    {
+      code: 'isolation-forbidden-connected_subagent',
+      severity: 'error',
+      description:
+        "A 'connected_subagent' block is used but config.isolation is set. An isolated agent's only node is its orchestrator.",
+    },
+    {
+      code: 'isolation-forbidden-workflow',
+      severity: 'error',
+      description:
+        "A 'workflow' block is used but config.isolation is set. An isolated agent's only node is its orchestrator.",
+    },
+    {
+      code: 'isolation-forbidden-topic',
+      severity: 'error',
+      description:
+        "A 'topic' block is used but config.isolation is set. An isolated agent's only node is its orchestrator.",
+    },
+    {
+      code: 'isolation-forbidden-actions',
+      severity: 'error',
+      description:
+        "A top-level or orchestrator 'actions' block is used but config.isolation is set.",
+    },
+    {
+      code: 'isolation-forbidden-bundles',
+      severity: 'error',
+      description: "A 'bundles' block is used but config.isolation is set.",
+    },
+    {
+      code: 'isolation-forbidden-file_upload',
+      severity: 'error',
+      description:
+        "'config.file_upload' sets mode 'managed' but config.isolation is set. " +
+        'The orchestrator gets no file references, so only auto, disabled and error work.',
+    },
+    {
+      code: 'isolation-forbidden-strip_salesforce_instructions',
+      severity: 'error',
+      description:
+        "'system.strip_salesforce_instructions' is used but config.isolation is set.",
+    },
+    {
+      code: 'isolation-conditional-connection-system-instructions',
+      severity: 'error',
+      description:
+        "A connection's 'additional_system_instructions' uses 'if' but config.isolation is set. Only subagents add conditional connection instructions, and an isolated agent has none.",
+    },
+    {
+      code: 'isolation-conditional-system-instructions',
+      severity: 'error',
+      description:
+        "'system.instructions' uses 'if' but config.isolation is set and the agent_type is not GoalBasedAgent. The system instructions are added before the orchestrator's instructions as static text.",
     },
   ],
   // Pure transformation pass: marks render: targets as pre-validated for the

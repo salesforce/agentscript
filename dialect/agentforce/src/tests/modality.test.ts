@@ -303,8 +303,7 @@ modality voice:
 
       // Filler words detection
       const fillerWordsDetection = voice.inbound_filler_words_detection as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(fillerWordsDetection?.__kind).toBe(expectedFillerWordsKind);
       expect(fillerWordsDetection?.value).toBe(expectedFillerWordsValue);
 
@@ -319,100 +318,82 @@ modality voice:
 
       // Outbound speed
       const outboundSpeed = voice.outbound_speed as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(outboundSpeed?.__kind).toBe(expectedOutboundSpeedKind);
       expect(outboundSpeed?.value).toBe(expectedOutboundSpeed);
 
       // Style exaggeration
       const styleExaggeration = voice.outbound_style_exaggeration as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(styleExaggeration?.__kind).toBe(expectedStyleExaggerationKind);
       expect(styleExaggeration?.value).toBe(expectedStyleExaggeration);
 
       // Stability
       const stability = voice.outbound_stability as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(stability?.__kind).toBe(expectedStabilityKind);
       expect(stability?.value).toBe(expectedStability);
 
       // Similarity
       const similarity = voice.outbound_similarity as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(similarity?.__kind).toBe(expectedSimilarityKind);
       expect(similarity?.value).toBe(expectedSimilarity);
 
       // Additional configs
       const additionalConfigs = voice.additional_configs as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(additionalConfigs?.__kind).toBe(expectedAdditionalConfigsKind);
 
       const speakUpConfig = additionalConfigs?.speak_up_config as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(speakUpConfig?.__kind).toBe(expectedSpeakUpConfigKind);
 
       const speakUpFirstWait = speakUpConfig?.speak_up_first_wait_time_ms as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(speakUpFirstWait?.value).toBe(expectedSpeakUpFirstWait);
 
       const speakUpMessage = speakUpConfig?.speak_up_message as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(speakUpMessage?.value).toBe(expectedSpeakUpMessage);
 
       const endpointingConfig = additionalConfigs?.endpointing_config as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       const endpointingMinWait = endpointingConfig?.min_wait_time_ms as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(endpointingMinWait?.value).toBe(expectedEndpointingMinWait);
       const endpointingMaxWait = endpointingConfig?.max_wait_time_ms as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(endpointingMaxWait?.value).toBe(expectedEndpointingMaxWait);
 
       const beepboopConfig = additionalConfigs?.beepboop_config as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       const beepboopMaxWait = beepboopConfig?.max_wait_time_ms as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(beepboopMaxWait?.value).toBe(expectedBeepboopMaxWait);
 
       // V2-specific fields
       const modelId = voice.outbound?.model?.id as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(modelId?.__kind).toBe(expectedModelIdKind);
       expect(modelId?.value).toBe(expectedModelId);
 
       const modelParameters = voice.outbound?.model?.parameters as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(modelParameters?.__kind).toBe(expectedModelParametersKind);
 
       const inboundModelId = voice.inbound?.model?.id as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(inboundModelId?.__kind).toBe(expectedInboundModelIdKind);
       expect(inboundModelId?.value).toBe(expectedInboundModelId);
 
       const personaId = voice.outbound?.persona_id as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(personaId?.__kind).toBe(expectedPersonaIdKind);
       expect(personaId?.value).toBe(expectedPersonaId);
 
       const sessionLanguageSwitching = voice.session_language_switching as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(sessionLanguageSwitching?.__kind).toBe(
         expectedSessionLanguageSwitchingKind
       );
@@ -424,13 +405,11 @@ modality voice:
       expect(language?.__kind).toBe(expectedLanguageKind);
 
       const defaultLocale = language?.default_locale as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(defaultLocale?.value).toBe(expectedLanguageDefaultLocale);
 
       const languageSettings = voice.language_settings as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(
         languageSettings !== undefined
           ? voice.language_settings.size
@@ -452,8 +431,7 @@ modality voice:
     const voice = value.modality?.get('voice');
     const language = voice?.language as Record<string, unknown> | undefined;
     const additionalLocales = language?.additional_locales as
-      | SequenceNode
-      | undefined;
+      SequenceNode | undefined;
 
     expect(diagnostics).toEqual([]);
     expect(
@@ -481,8 +459,7 @@ ${members}`;
       const voice = value.modality?.get('voice');
       const language = voice?.language as Record<string, unknown> | undefined;
       const additionalLocales = language?.additional_locales as
-        | SequenceNode
-        | undefined;
+        SequenceNode | undefined;
 
       expect(diagnostics).toEqual([]);
       expect(
@@ -631,18 +608,15 @@ ${members}`;
       expect(voiceId2?.value).toBe(expectedVoiceId);
 
       const outboundSpeed2 = voice2.outbound_speed as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(outboundSpeed2?.value).toBe(expectedOutboundSpeed);
 
       const modelId2 = voice2.outbound?.model?.id as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(modelId2?.value).toBe(expectedModelId);
 
       const personaId2 = voice2.outbound?.persona_id as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(personaId2?.value).toBe(expectedPersonaId);
 
       const dict2 = getProperty(
@@ -654,28 +628,24 @@ ${members}`;
       expect(dict2.items[0].__kind).toBe('PronunciationDictEntryBlock');
 
       const additionalConfigs2 = voice2.additional_configs as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(additionalConfigs2 !== undefined ? true : undefined).toBe(
         expectedAdditionalConfigsDefined
       );
 
       const speakUpConfig2 = additionalConfigs2?.speak_up_config as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(speakUpConfig2 !== undefined ? true : undefined).toBe(
         expectedSpeakUpConfigDefined
       );
 
       const language2 = voice2.language as Record<string, unknown> | undefined;
       const defaultLocale = language2?.default_locale as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(defaultLocale?.value).toBe(expectedLanguageDefaultLocale);
 
       const languageSettings2 = voice2.language_settings as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       expect(
         languageSettings2 !== undefined
           ? voice2.language_settings.size

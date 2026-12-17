@@ -1,18 +1,18 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: SerializedNode
 
+Defined in: [monaco/src/parser-worker.ts:27](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L27)
+
 ## Properties
 
 ### children
 
-> **children**: [`SerializedNode`](SerializedNode.md)[]
+> **children**: `SerializedNode`[]
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:40](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L40)
+Defined in: [monaco/src/parser-worker.ts:40](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L40)
 
 ---
 
@@ -20,19 +20,15 @@
 
 > **endIndex**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:35](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L35)
+Defined in: [monaco/src/parser-worker.ts:35](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L35)
 
 ---
 
 ### fieldName?
 
-> `optional` **fieldName**: `string`
+> `optional` **fieldName?**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:41](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L41)
+Defined in: [monaco/src/parser-worker.ts:41](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L41)
 
 ---
 
@@ -40,9 +36,7 @@
 
 > **hasError**: `boolean`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:38](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L38)
+Defined in: [monaco/src/parser-worker.ts:38](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L38)
 
 ---
 
@@ -50,9 +44,7 @@
 
 > **isError**: `boolean`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:36](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L36)
+Defined in: [monaco/src/parser-worker.ts:36](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L36)
 
 ---
 
@@ -60,9 +52,7 @@
 
 > **isMissing**: `boolean`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:37](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L37)
+Defined in: [monaco/src/parser-worker.ts:37](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L37)
 
 ---
 
@@ -70,9 +60,7 @@
 
 > **isNamed**: `boolean`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:39](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L39)
+Defined in: [monaco/src/parser-worker.ts:39](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L39)
 
 ---
 
@@ -80,15 +68,17 @@
 
 > **range**: `object`
 
+Defined in: [monaco/src/parser-worker.ts:30](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L30)
+
 #### end
 
 > **end**: `object`
 
-#### end.character
+##### end.character
 
 > **character**: `number`
 
-#### end.line
+##### end.line
 
 > **line**: `number`
 
@@ -96,17 +86,13 @@
 
 > **start**: `object`
 
-#### start.character
+##### start.character
 
 > **character**: `number`
 
-#### start.line
+##### start.line
 
 > **line**: `number`
-
-#### Defined in
-
-[monaco/src/parser-worker.ts:30](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L30)
 
 ---
 
@@ -114,9 +100,7 @@
 
 > **startIndex**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:34](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L34)
+Defined in: [monaco/src/parser-worker.ts:34](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L34)
 
 ---
 
@@ -124,9 +108,7 @@
 
 > **text**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:29](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L29)
+Defined in: [monaco/src/parser-worker.ts:29](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L29)
 
 ---
 
@@ -134,6 +116,4 @@
 
 > **type**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:28](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L28)
+Defined in: [monaco/src/parser-worker.ts:28](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L28)

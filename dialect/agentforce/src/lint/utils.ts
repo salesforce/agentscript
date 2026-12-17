@@ -127,6 +127,29 @@ export function getFieldLineRange(node: unknown): Range {
   return ZERO_RANGE;
 }
 
+/**
+ * Get the range of the key of the `key: value` field that holds an AST node,
+ * such as `subagent orders` or `file_upload`, so a diagnostic underlines the
+ * field name rather than its whole body.
+ *
+ * Falls back to the node's own range, then ZERO_RANGE.
+ */
+export function getFieldKeyRange(node: unknown): Range {
+  if (node && typeof node === 'object') {
+    const cst = (node as { __cst?: CstMeta }).__cst;
+    let current: SyntaxNode | null = cst?.node ?? null;
+    while (current) {
+      if (current.type === 'mapping_element') {
+        const key = current.childForFieldName('key');
+        if (key) return toRange(key);
+        break;
+      }
+      current = current.parent;
+    }
+  }
+  return getBlockRange(node);
+}
+
 /** An action declaration together with the block that declares it. */
 export interface OwnedAction {
   readonly actionName: string;

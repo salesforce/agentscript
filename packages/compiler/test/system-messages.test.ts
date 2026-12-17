@@ -527,4 +527,246 @@ start_agent main:
     expect(welcomeMsg!.message).toContain('{!$Context.customer_name}');
     expect(welcomeMsg!.message).toContain('{!$Context.company_name}');
   });
+  describe('welcome block', () => {
+    const compileWelcome = (welcome: string) => {
+      const source = `
+config:
+    agent_name: "TestBot"
+    agent_type: "AgentforceServiceAgent"
+
+variables:
+    userName: linked string
+        source: @session.UserName
+        description: "User name"
+    preferredName: mutable string = ""
+        visibility: "External"
+        description: "Preferred name"
+
+system:
+    instructions: "System"
+    messages:
+        welcome: ->
+${welcome}
+        error: "An error occurred."
+
+start_agent main:
+    description: "desc"
+`;
+      const { output, diagnostics } = compile(parseSource(source));
+      const welcomeMsg = (output.agent_version.system_messages ?? []).find(
+        m => m.message_type === 'Welcome'
+      );
+      const errors = diagnostics.filter(
+        d => d.severity === DiagnosticSeverity.Error
+      );
+      return { welcomeMsg, errors };
+    };
+
+    it('should compile variables in conditions the same way as other conditions', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @variables.userName != "":
+                | Hi {!@variables.userName}!
+            else if @variables.preferredName != "":
+                | Hi {!@variables.preferredName}!`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg?.parts).toEqual([
+        {
+          message: 'Hi {!$Context.userName}!',
+          enabled: 'variables.userName != ""',
+        },
+        {
+          message: 'Hi {{state.preferredName}}!',
+          enabled:
+            '(not (variables.userName != "")) and (state.preferredName != "")',
+        },
+      ]);
+    });
+
+    it.each([
+      ['@system_variables.user_input == "hi"', 'system.input_text'],
+      ['@system_variables["user_input"] == "hi"', 'system["input_text"]'],
+      ['@outputs.answer', 'result.answer'],
+      ['@outputs["answer"]', 'result["answer"]'],
+      ['@inputs.name', 'inputs.name'],
+    ])(
+      'should reject %s in a condition, which is not known when the welcome renders',
+      condition => {
+        const { welcomeMsg, errors } = compileWelcome(`
+            if ${condition}:
+                | Hello`);
+
+        expect(errors.map(e => e.code)).toContain(
+          'unsupported-welcome-condition'
+        );
+        expect(welcomeMsg).toBeUndefined();
+      }
+    );
+
+    it('should allow the bracket form of session-start system variables', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @system_variables["current_modality"] == "voice":
+                | Thanks for calling.`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg?.parts).toEqual([
+        {
+          message: 'Thanks for calling.',
+          enabled: 'system["current_modality"] == "voice"',
+        },
+      ]);
+    });
+
+    it('should compile if/else into parts with enabled conditions', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @system_variables.current_connection == "ecv2":
+                | This is ECv2
+            else:
+                | This is fallback`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg).toEqual({
+        message_type: 'Welcome',
+        parts: [
+          {
+            message: 'This is ECv2',
+            enabled: 'system.current_connection == "ecv2"',
+          },
+          {
+            message: 'This is fallback',
+            enabled: 'not (system.current_connection == "ecv2")',
+          },
+        ],
+      });
+    });
+
+    it('should negate earlier conditions for else if and else', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @system_variables.current_modality == "voice":
+                | Thanks for calling.
+            else if @system_variables.current_connection == "ecv2":
+                | Hi {!@variables.userName}!
+            else:
+                | Hello!`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg?.message).toBeUndefined();
+      expect(welcomeMsg?.parts).toEqual([
+        {
+          message: 'Thanks for calling.',
+          enabled: 'system.current_modality == "voice"',
+        },
+        {
+          message: 'Hi {!$Context.userName}!',
+          enabled:
+            '(not (system.current_modality == "voice")) and (system.current_connection == "ecv2")',
+        },
+        {
+          message: 'Hello!',
+          enabled:
+            '(not (system.current_modality == "voice")) and (not (system.current_connection == "ecv2"))',
+        },
+      ]);
+    });
+
+    it('should make a part with no enabled for lines outside an if', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            | Hello.
+            if @system_variables.current_modality == "voice":
+                | Thanks for calling.
+            | How can I help?`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg?.parts).toEqual([
+        { message: 'Hello.' },
+        {
+          message: 'Thanks for calling.',
+          enabled: 'system.current_modality == "voice"',
+        },
+        { message: 'How can I help?' },
+      ]);
+    });
+
+    it('should join the lines of one branch with newlines', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @system_variables.current_modality == "voice":
+                | Thanks for calling.
+                | How can I help?`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg?.parts).toEqual([
+        {
+          message: 'Thanks for calling.\nHow can I help?',
+          enabled: 'system.current_modality == "voice"',
+        },
+      ]);
+    });
+
+    it('should compile a block without conditions to message', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            | Hello {!@variables.userName}!
+            | How can I help?`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg).toEqual({
+        message_type: 'Welcome',
+        message: 'Hello {!$Context.userName}!\nHow can I help?',
+      });
+    });
+
+    it('should reject nested if statements', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @variables.userName != "":
+                if @system_variables.current_modality == "voice":
+                    | Thanks for calling.`);
+
+      expect(errors.map(e => e.code)).toContain('unsupported-nested-if');
+      expect(welcomeMsg).toBeUndefined();
+    });
+
+    it('should reject statements other than text and if/else', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            transition to @subagent.main`);
+
+      expect(errors.map(e => e.code)).toContain(
+        'unsupported-welcome-statement'
+      );
+      expect(welcomeMsg).toBeUndefined();
+    });
+
+    it('should reject a jinja tag in a welcome block with an if', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            if @system_variables.current_modality == "voice":
+                | {% if true %}Hi{% endif %}`);
+
+      expect(errors.map(e => e.code)).toEqual([
+        'unsupported-welcome-jinja-tag',
+      ]);
+      expect(errors[0].message).toBe(
+        'Use `if @...:` for conditions in the welcome, not jinja `{% %}` tags.'
+      );
+      expect(welcomeMsg).toBeUndefined();
+    });
+
+    it('should compile a jinja tag in a welcome block without an if', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            | Hi {% if true %}there{% endif %}`);
+
+      expect(errors).toEqual([]);
+      expect(welcomeMsg).toEqual({
+        message_type: 'Welcome',
+        message: 'Hi {% if true %}there{% endif %}',
+      });
+    });
+
+    it('should reject set statements', () => {
+      const { welcomeMsg, errors } = compileWelcome(`
+            set @variables.userName = "x"`);
+
+      expect(errors.map(e => e.code)).toContain(
+        'unsupported-welcome-statement'
+      );
+      expect(welcomeMsg).toBeUndefined();
+    });
+  });
 });

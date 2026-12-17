@@ -74,7 +74,10 @@ export class NamedMap<T> implements BlockCore {
   __cst?: CstMeta;
   __comments?: Comment[];
 
-  /** @internal Lazily-derived O(1) lookup index — keys → MapEntryChild. */
+  /**
+   * @internal Cached O(1) lookup index — keys → position in `__children`.
+   * See {@link MapIndex} for which direct `__children` edits it detects.
+   */
   private _mapIndex = new MapIndex<T>();
 
   /** Create a NamedMap with the canonical collection label for the given key. */
@@ -99,44 +102,45 @@ export class NamedMap<T> implements BlockCore {
   }
 
   get size(): number {
-    return this._mapIndex.ensure(this.__children).size;
+    return this._mapIndex.size(this.__children);
   }
 
   get(key: string): T | undefined {
-    return this._mapIndex.ensure(this.__children).get(key)?.value;
+    return this._mapIndex.get(this.__children, key)?.value;
   }
 
   has(key: string): boolean {
-    return this._mapIndex.ensure(this.__children).has(key);
+    return this._mapIndex.get(this.__children, key) !== undefined;
   }
 
   set(key: string, value: T): this {
-    const index = this._mapIndex.ensure(this.__children);
-    const existing = index.get(key);
+    const existing = this._mapIndex.get(this.__children, key);
     if (existing) {
       existing.value = value;
     } else {
-      const child = new MapEntryChild<T>(key, value);
-      this.__children.push(child);
+      this._mapIndex.append(this.__children, new MapEntryChild<T>(key, value));
     }
     return this;
   }
 
   delete(key: string): boolean {
-    const index = this._mapIndex.ensure(this.__children);
-    const entry = index.get(key);
+    const entry = this._mapIndex.get(this.__children, key);
     if (!entry) return false;
     const idx = this.__children.indexOf(entry);
     if (idx !== -1) this.__children.splice(idx, 1);
+    // Rebuild rather than patch: an earlier entry with the same name (if any)
+    // must become visible again.
+    this._mapIndex.invalidate();
     return true;
   }
 
   clear(): void {
     this.__children = [];
+    this._mapIndex.invalidate();
   }
 
   // __children is the authoritative ordered list — iteration always follows
-  // CST insertion order, not the _index Map. The _index is only for O(1) lookups.
+  // CST insertion order, not the _mapIndex Map. The index is only for O(1) lookups.
 
   private *_entries(): IterableIterator<MapEntryChild<T>> {
     for (const child of this.__children) {

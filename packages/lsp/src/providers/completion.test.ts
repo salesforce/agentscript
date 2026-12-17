@@ -610,6 +610,64 @@ describe('Completion Provider', () => {
       expect(labels).not.toContain('order_number'); // already bound
     });
 
+    // Complete at the end of `withLines` under a three-input action binding.
+    const completeUnderBinding = (...withLines: string[]) => {
+      const source = [
+        'start_agent greeting:',
+        '  actions:',
+        '    Lookup_Order:',
+        '      inputs:',
+        '        order_number: string',
+        '        customer_id: string',
+        '        region: string',
+        '      target: "flow://Lookup_Order"',
+        '  reasoning:',
+        '    instructions: "test"',
+        '    actions:',
+        '      lookup: @actions.Lookup_Order',
+        ...withLines.map(l => `        ${l}`),
+      ].join('\n');
+      const lastLine = source.split('\n').length - 1;
+      return provideCompletion(
+        createState(source),
+        lastLine,
+        source.split('\n')[lastLine].length,
+        undefined,
+        dialects
+      )!.items;
+    };
+
+    test('activates on a partial param on a CRLF document', () => {
+      // `source.split('\n')` leaves a trailing `\r`; the activation guard must
+      // still fire for a partial param (`with ord`), not just a bare `with `.
+      const source = [
+        'start_agent greeting:',
+        '  actions:',
+        '    Lookup_Order:',
+        '      inputs:',
+        '        order_number: string',
+        '        customer_id: string',
+        '      target: "flow://Lookup_Order"',
+        '  reasoning:',
+        '    instructions: "test"',
+        '    actions:',
+        '      lookup: @actions.Lookup_Order',
+        '        with ord',
+      ].join('\r\n');
+      const state = createState(source);
+      const lines = source.split('\n');
+      const lastLine = lines.length - 1;
+      const result = provideCompletion(
+        state,
+        lastLine,
+        lines[lastLine].replace(/\r$/, '').length,
+        undefined,
+        dialects
+      );
+      expect(result).not.toBeNull();
+      expect(result!.items.map(i => i.label)).toContain('order_number');
+    });
+
     test('returns empty when action has no inputs', () => {
       const source = [
         'start_agent greeting:',
@@ -667,6 +725,13 @@ describe('Completion Provider', () => {
       // set lines should NOT trigger with-param completions
       const labels = result!.items.map(i => i.label);
       expect(labels).not.toContain('order_number');
+    });
+
+    test.each([
+      [['with order_number = "x"']],
+      [['with order_number = [', '    "a",', '    ']],
+    ])('offers no field keywords in a `with` clause: %j', withLines => {
+      expect(completeUnderBinding(...withLines)).toEqual([]);
     });
   });
 
@@ -1027,6 +1092,114 @@ describe('Completion Provider', () => {
       expect(result).not.toBeNull();
       const labels = result!.items.map(i => i.label);
       expect(labels).toContain('json');
+    });
+
+    test('still completes the format name when a `with` body already exists', () => {
+      // Render-with completions run first in the dispatch; with a populated
+      // `with` body below, editing the format name on the `render:` line must
+      // still fall through to format-name completion, not be swallowed.
+      const lines = formatSource('@response_formats.cho').split('\n');
+      lines.push(
+        '                        with items = "a"',
+        '                        with '
+      );
+      // Cursor stays on the `render:` line (not the appended `with` lines).
+      const renderLine = lines.findIndex(l => l.includes('render:'));
+      const source = lines.join('\n');
+      const state = createAgentforceState(source);
+      const result = provideCompletion(
+        state,
+        renderLine,
+        lines[renderLine].length,
+        undefined,
+        agentforceConfig.dialects
+      );
+      expect(result).not.toBeNull();
+      const labels = result!.items.map(i => i.label);
+      expect(labels).toContain('choices');
+    });
+  });
+
+  // ── render `with` nested field completions ─────────────────────
+  //
+  // Suggest fields at a dict key even after `:` / `@`, which route to values.
+  // Offer no field keywords on a `with` line, since none are valid there.
+  describe('render with nested field completions', () => {
+    const withSource = (withLine: string): string =>
+      [
+        'connection messaging:',
+        '    response_formats:',
+        '        card:',
+        '            description: "Card"',
+        '            inputs:',
+        '                apple:',
+        '                    type: object',
+        '                        fields:',
+        '                            seed: string',
+        '                            core: number',
+        '',
+        'start_agent main:',
+        '    description: "root"',
+        '',
+        'subagent find_restaurants:',
+        '    description: "restaurants"',
+        '    actions:',
+        '        Get_List:',
+        '            description: "Fetch"',
+        '            target: "flow://GetList"',
+        '    reasoning:',
+        '        instructions: ->',
+        '            | test',
+        '        actions:',
+        '            Get_List: @actions.Get_List',
+        '                when @connection.messaging',
+        '                    render: @response_formats.card',
+        `                        ${withLine}`,
+      ].join('\n');
+
+    const completeAt = (source: string) => {
+      const state = createAgentforceState(source);
+      const lastLine = source.split('\n').length - 1;
+      return provideCompletion(
+        state,
+        lastLine,
+        source.split('\n')[lastLine].length,
+        undefined,
+        agentforceConfig.dialects
+      );
+    };
+
+    test.each([
+      ['with apple={see', 'see'],
+      ['with apple = {"se', 'se'],
+    ])(
+      '`%s` suggests nested fields and replaces only `%s`',
+      (withLine, partial) => {
+        const source = withSource(withLine);
+        const result = completeAt(source);
+        expect(result!.items.map(i => i.label)).toEqual(['seed', 'core']);
+        const lastLine = source.split('\n').at(-1)!;
+        const edit = result!.items[0].textEdit as {
+          range: { start: { character: number } };
+        };
+        expect(edit.range.start.character).toBe(
+          lastLine.length - partial.length
+        );
+      }
+    );
+
+    test('suggests remaining fields after a `:` / `@` value', () => {
+      const result = completeAt(withSource('with apple = {seed: @outputs.x, '));
+      expect(result!.items.map(i => i.label)).toEqual(['core']);
+    });
+
+    test('still offers `@` namespace completions in a dict value', () => {
+      const result = completeAt(withSource('with apple = {seed: @'));
+      expect(result!.items.map(i => i.label)).toContain('variables');
+    });
+
+    test('offers no field keywords at a `with` value position', () => {
+      expect(completeAt(withSource('with apple = '))!.items).toEqual([]);
     });
   });
 

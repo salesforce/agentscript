@@ -280,8 +280,7 @@ describe('findDefinitionAtPosition', () => {
       const engine = new LintEngine({ passes: defaultRules() });
       const { store } = engine.run(ast, testSchemaCtx);
       const index = store.get('position-index' as never) as
-        | PositionIndex
-        | undefined;
+        PositionIndex | undefined;
 
       const pos = findPosition(source, '@actions.GetToken');
       const result = findDefinitionAtPosition(
@@ -522,8 +521,7 @@ describe('findDefinitionAtPosition', () => {
     const engine = new LintEngine({ passes: defaultRules() });
     const { store } = engine.run(ast, testSchemaCtx);
     const index = store.get('position-index' as never) as
-      | PositionIndex
-      | undefined;
+      PositionIndex | undefined;
 
     const pos = findPosition(source, '@variables.priority');
 
@@ -853,5 +851,104 @@ describe('findAllReferences', () => {
     const definitions = refs.filter(r => r.isDefinition);
     expect(usages.length).toBeGreaterThanOrEqual(2);
     expect(definitions).toHaveLength(1);
+  });
+});
+
+describe('findDefinitionAtPosition: run targets', () => {
+  const source = `actions:
+    Shared:
+        description: "Shared"
+        target: "flow://shared"
+
+subagent main:
+    actions:
+        Lookup:
+            description: "Lookup"
+            target: "flow://lookup"
+    before_reasoning:
+        run @actions.escalate_to_human
+        run @actions.lookup_alias
+        run @actions.Lookup
+        run @actions.Shared
+        if True:
+            run @actions.escalate_to_human
+    reasoning:
+        instructions: ->
+            | Use {!@actions.escalate_to_human}
+        actions:
+            escalate_to_human: @utils.escalate
+                description: "Escalate"
+            lookup_alias: @actions.Lookup
+                description: "Look up"
+`;
+
+  function definitionLine(
+    substring: string,
+    occurrence: number,
+    withLsp: boolean
+  ): number | null {
+    const ast = parse(source);
+    const pos = findPosition(source, substring, occurrence);
+    let symbols;
+    let index: PositionIndex | undefined;
+    if (withLsp) {
+      symbols = getDocumentSymbols(ast);
+      const engine = new LintEngine({ passes: defaultRules() });
+      const { store } = engine.run(ast, testSchemaCtx);
+      index = store.get('position-index' as never) as PositionIndex | undefined;
+    }
+    const result = findDefinitionAtPosition(
+      ast,
+      pos.line,
+      pos.character,
+      testSchemaCtx,
+      symbols,
+      index
+    );
+    return result.definition
+      ? result.definition.definitionRange.start.line
+      : null;
+  }
+
+  const lineOf = (text: string) =>
+    source.split('\n').findIndex(l => l.includes(text));
+
+  describe.each([
+    ['bare path', false],
+    ['LSP path (symbols + position index)', true],
+  ])('%s', (_label, withLsp) => {
+    test('run on a reasoning-only @utils entry resolves to nothing', () => {
+      expect(
+        definitionLine('@actions.escalate_to_human', 0, withLsp)
+      ).toBeNull();
+    });
+
+    test('run on a reasoning alias of an action resolves to nothing', () => {
+      expect(definitionLine('@actions.lookup_alias', 0, withLsp)).toBeNull();
+    });
+
+    test('run on the subagent action definition resolves to it', () => {
+      expect(definitionLine('@actions.Lookup', 0, withLsp)).toBe(
+        lineOf('        Lookup:')
+      );
+    });
+
+    test('run on an agent-level action resolves to the root definition', () => {
+      expect(definitionLine('@actions.Shared', 0, withLsp)).toBe(
+        lineOf('    Shared:')
+      );
+    });
+
+    test('run nested in an if resolves to nothing for a reasoning entry', () => {
+      expect(
+        definitionLine('@actions.escalate_to_human', 1, withLsp)
+      ).toBeNull();
+    });
+
+    test('instructions reference still resolves to the reasoning entry', () => {
+      expect(definitionLine('@actions.escalate_to_human', 2, withLsp)).toBe(
+        lineOf('escalate_to_human: @utils.escalate')
+      );
+    });
   });
 });

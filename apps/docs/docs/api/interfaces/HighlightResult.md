@@ -1,28 +1,26 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: HighlightResult
 
+Defined in: [monaco/src/worker-parser.ts:36](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L36)
+
 ## Properties
 
 ### captures?
 
-> `optional` **captures**: [`HighlightCapture`](HighlightCapture.md)[]
+> `optional` **captures?**: [`HighlightCapture`](HighlightCapture.md)[]
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:38](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L38)
+Defined in: [monaco/src/worker-parser.ts:38](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L38)
 
 ---
 
 ### error?
 
-> `optional` **error**: `string`
+> `optional` **error?**: `string`
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:39](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L39)
+Defined in: [monaco/src/worker-parser.ts:39](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L39)
 
 ---
 
@@ -30,6 +28,4 @@
 
 > **success**: `boolean`
 
-#### Defined in
-
-[monaco/src/worker-parser.ts:37](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L37)
+Defined in: [monaco/src/worker-parser.ts:37](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L37)

@@ -36,8 +36,7 @@ const REFERENCE_KINDS = new Set([
  *    never an existing artifact to append to.
  */
 type Identity =
-  | { kind: 'resolved'; key: string; label: string }
-  | { kind: 'dynamic' };
+  { kind: 'resolved'; key: string; label: string } | { kind: 'dynamic' };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object';

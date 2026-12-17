@@ -1,6 +1,6 @@
 {
   "name": "@agentscript/parser-tree-sitter",
-  "version": "3.7.0",
+  "version": "3.7.2",
   "description": "Tree-sitter parser for AgentScript language",
   "type": "module",
   "license": "Apache-2.0",
@@ -31,13 +31,13 @@
     "*.wasm"
   ],
   "dependencies": {
-    "node-addon-api": "^8.5.0",
+    "node-addon-api": "^8.9.2",
     "node-gyp-build": "^4.8.4"
   },
   "devDependencies": {
-    "node-gyp": "^11.5.0",
+    "node-gyp": "^12.4.0",
     "prebuildify": "^6.0.1",
-    "web-tree-sitter": "^0.25.10"
+    "web-tree-sitter": "^0.27.2"
   },
   "peerDependencies": {
     "tree-sitter": "^0.25.0"
@@ -64,6 +64,7 @@
     "prestart": "pnpm run build:wasm",
     "start": "tree-sitter playground",
     "test": "rm -rf coverage && mkdir -p coverage && NODE_V8_COVERAGE=coverage/node node --test bindings/node/*_test.js && CC=gcc tree-sitter test",
+    "test:coverage": "rm -rf coverage && mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-exclude='**/*_test.js' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info bindings/node/*_test.js && CC=gcc tree-sitter test",
     "test:wasm": "node test_wasm.mjs",
     "test:corpus:update": "tree-sitter test --update",
     "test:all": "pnpm test && pnpm run test:wasm",

@@ -15,7 +15,10 @@ import {
   parseWithSchema,
   testSchemaCtx,
   toAstRoot,
+  emitDocument,
+  parseWithDiagnostics,
 } from './test-utils.js';
+import { AgentScriptSchema } from '../schema.js';
 import {
   createSchemaContext,
   LintEngine,
@@ -45,13 +48,14 @@ import {
 } from '@agentscript/language';
 import type { LintPass, AstRoot, FieldType } from '@agentscript/language';
 import { DiagnosticSeverity, DiagnosticTag } from '@agentscript/types';
-import type { Diagnostic } from '@agentscript/types';
+import type { Diagnostic, Range } from '@agentscript/types';
 import { createLintEngine } from '../lint/index.js';
 import {
   typeMapAnalyzer,
   typeMapKey,
   reasoningActionsAnalyzer,
   reasoningActionsKey,
+  transitionEntriesKey,
 } from '../lint/passes/index.js';
 
 /** Minimal AstRoot stub for infrastructure tests that don't need a real AST. */
@@ -3132,6 +3136,31 @@ subagent main:
     expect(errors).toHaveLength(0);
   });
 
+  it('stores @utils.transition entries for downstream validation', () => {
+    const ast = parseDocument(`
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      go: @utils.transition to @subagent.main
+        set @variables.case_status = "Closed"
+`);
+
+    const engine = new LintEngine({
+      passes: [typeMapAnalyzer(), reasoningActionsAnalyzer()],
+    });
+    const { store } = engine.run(ast, testSchemaCtx);
+
+    const entries = store.get(transitionEntriesKey);
+    expect(entries).toHaveLength(1);
+    expect(entries?.[0].topicName).toBe('main');
+    expect(
+      entries?.[0].statements?.map(statement => statement.__kind).sort()
+    ).toEqual(['SetClause', 'ToClause']);
+  });
+
   it('does not report missing-action-reference for @utils.setVariables', () => {
     const ast = parseDocument(`
 variables:
@@ -3943,6 +3972,75 @@ subagent main:
     const errors = diagnostics.filter(d => d.code === 'type-mismatch');
     expect(errors).toHaveLength(0);
   });
+  describe('integer inputs with number literals', () => {
+    function intInputWarnings(type: string, withLine: string): Diagnostic[] {
+      const diagnostics = runLint(`
+variables:
+  ratio: mutable number
+subagent main:
+  label: "Main"
+  actions:
+    Retry:
+      description: "Retry"
+      target: "flow://retry"
+      inputs:
+        attemptNumber: ${type}
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      retry: @actions.Retry
+        ${withLine}
+`);
+      return diagnostics.filter(d => d.code === 'type-mismatch');
+    }
+
+    it.each(['integer', 'long'])(
+      'accepts whole-number literals for %s input',
+      type => {
+        for (const literal of ['2', '0', '-2', '+2', '2.0']) {
+          expect(
+            intInputWarnings(type, `with attemptNumber = ${literal}`)
+          ).toHaveLength(0);
+        }
+      }
+    );
+
+    it.each(['integer', 'long'])(
+      'still warns for a fractional literal on %s input',
+      type => {
+        for (const literal of ['2.5', '-2.5']) {
+          const warnings = intInputWarnings(
+            type,
+            `with attemptNumber = ${literal}`
+          );
+          expect(warnings).toHaveLength(1);
+          expect(warnings[0].message).toContain("'number'");
+        }
+      }
+    );
+
+    it('still warns for a number variable on integer input', () => {
+      expect(
+        intInputWarnings('integer', 'with attemptNumber = @variables.ratio')
+      ).toHaveLength(1);
+    });
+
+    it('still warns for a computed number on integer input', () => {
+      expect(
+        intInputWarnings('integer', 'with attemptNumber = 1 + 1')
+      ).toHaveLength(1);
+    });
+
+    it('accepts any number literal for number input', () => {
+      expect(
+        intInputWarnings('number', 'with attemptNumber = 2.5')
+      ).toHaveLength(0);
+      expect(intInputWarnings('number', 'with attemptNumber = 2')).toHaveLength(
+        0
+      );
+    });
+  });
 });
 
 describe('variableDefaultTypeCheckRule', () => {
@@ -4298,6 +4396,156 @@ subagent main:
 });
 
 // ============================================================================
+// Stray statements (statements where only fields or entries belong)
+// ============================================================================
+
+describe('stray statements', () => {
+  const summarize = (source: string) =>
+    collectDiagnostics(parseDocument(source)).map(d => ({
+      code: d.code,
+      message: d.message,
+      severity: d.severity,
+      range: d.range,
+    }));
+
+  const at = (line: number, startCol: number, endCol: number) => ({
+    start: { line, character: startCol },
+    end: { line, character: endCol },
+  });
+
+  const warning = (message: string, range: Range) => ({
+    code: 'stray-statement',
+    message: `${message}. This statement is ignored.`,
+    severity: DiagnosticSeverity.Warning,
+    range,
+  });
+
+  // Puts `stray` at line 11, level with the reasoning action entries.
+  const withStray = (stray: string) => `subagent main:
+    description: "Main"
+    actions:
+        get_list:
+            description: "Get list"
+            target: "flow://get_list"
+    reasoning:
+        instructions: ->
+            |Do it
+        actions:
+            list_it: @actions.get_list
+${stray}
+            other: @actions.get_list`;
+
+  const cases = [
+    {
+      name: 'a when in a collection',
+      source: withStray(
+        '            when @connection.messaging\n                render: @response_formats.choices'
+      ),
+      expected: warning('Unexpected keyword `when`', at(11, 12, 16)),
+    },
+    {
+      name: 'a multi-line template',
+      source: withStray(
+        '            | Help the customer.\n              Then stop.'
+      ),
+      expected: warning('Unexpected template `| Help the customer.`', {
+        start: { line: 11, character: 12 },
+        end: { line: 12, character: 24 },
+      }),
+    },
+    {
+      name: 'an available when in an action definition',
+      source: `subagent main:
+    description: "Main"
+    actions:
+        get_list:
+            description: "Get list"
+            available when @variables.x == 1
+            target: "flow://get_list"`,
+      expected: warning('Unexpected keyword `available when`', at(5, 12, 26)),
+    },
+    {
+      name: 'a when directly under reasoning',
+      source: `subagent main:
+    description: "Main"
+    reasoning:
+        when @connection.messaging
+            render: @response_formats.choices
+        instructions: ->
+            |Do it`,
+      expected: warning('Unexpected keyword `when`', at(3, 8, 12)),
+    },
+    {
+      name: 'a with below a comment',
+      source: `subagent main:
+    description: "Main"
+    # about with
+    with x = 1
+    reasoning:
+        instructions: ->
+            |Do it`,
+      expected: warning('Unexpected keyword `with`', at(3, 4, 8)),
+    },
+    {
+      name: 'a with at the document root',
+      source: `subagent a:
+    description: "A"
+
+with x = 1
+
+subagent b:
+    description: "B"`,
+      expected: warning('Unexpected keyword `with`', at(3, 0, 4)),
+    },
+  ];
+
+  it.each(cases)(
+    'warns once on $name and keeps it in place',
+    ({ source, expected }) => {
+      expect(summarize(source)).toEqual([expected]);
+      expect(emitDocument(parseDocument(source))).toBe(source);
+    }
+  );
+
+  it('keeps a when indented between a block and its fields', () => {
+    const source = `subagent main:
+    description: "Main"
+    reasoning:
+            instructions: ->
+                |Do it
+          when @connection.messaging
+              render: @response_formats.choices
+            actions:
+                list_it: @actions.get_list`;
+    expect(summarize(source)).toEqual([
+      warning('Unexpected keyword `when`', at(5, 10, 14)),
+    ]);
+    expect(emitDocument(parseDocument(source))).toContain(
+      '\n    when @connection.messaging\n        render: @response_formats.choices'
+    );
+  });
+
+  it('does not warn on a statement inside an ERROR', () => {
+    // An orphaned `else:` is an ERROR holding the `set`: only the syntax error reports it.
+    const { diagnostics } = parseWithDiagnostics(
+      '        else:\n            set @variables.x = True',
+      AgentScriptSchema
+    );
+    const codes = diagnostics.map(d => d.code);
+    expect(codes).toContain('syntax-error');
+    expect(codes).not.toContain('stray-statement');
+  });
+
+  it('does not warn on a when indented under a reasoning action', () => {
+    const source = withStray(
+      '                when @connection.messaging\n                    render: @response_formats.choices'
+    );
+    expect(summarize(source)).toEqual([]);
+    expect(emitDocument(parseDocument(source))).toBe(source);
+  });
+});
+
+// ============================================================================
 // Required field pass
 // ============================================================================
 
@@ -4630,6 +4878,19 @@ describe('constraintValidationPass', () => {
       const errors = diags.filter(d => d.code === 'constraint-multiple-of');
       expect(errors).toHaveLength(0);
     });
+
+    it.each(['"30"', 'True', '-5'])(
+      'skips constraints for a value that failed its type check (%s)',
+      value => {
+        const schema = {
+          test: Block('T', {
+            value: NumberValue.exclusiveMin(0).min(1).multipleOf(1),
+          }),
+        };
+        const diags = runConstraints(`test:\n  value: ${value}`, schema);
+        expect(diags.map(d => d.code)).toEqual(['type-mismatch']);
+      }
+    );
   });
 
   // ---------- String constraints ----------
@@ -7888,7 +8149,7 @@ ${RENDER_BODY}connected_subagent Support_Agent:
   });
 });
 
-describe('handoffOutputSetRule', () => {
+describe('transitionIgnoredStatementsRule hand-off cases', () => {
   function runLint(source: string): Diagnostic[] {
     const ast = parseDocument(source);
     const engine = createLintEngine();
@@ -7925,6 +8186,9 @@ connected_subagent Support_Agent:
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
     expect(errors[0].message).toContain('after_response');
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(0);
   });
 
   it('errors when a hand-off set nested in if reads @outputs', () => {
@@ -7956,6 +8220,9 @@ connected_subagent Support_Agent:
     );
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(0);
   });
 
   it('allows a set that reads @outputs on a transition to a subagent', () => {
@@ -7984,6 +8251,81 @@ subagent Wrap_Up:
       d => d.code === 'handoff-set-reads-outputs'
     );
     expect(errors).toHaveLength(0);
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(1);
+  });
+
+  it('treats @outputs in a direct run body as the run output', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+
+start_agent Main:
+  description: "Main topic"
+  actions:
+    lookup_status:
+      description: "Look up a status"
+      target: "flow://Lookup_Status"
+      outputs:
+        result: string
+  reasoning:
+    instructions: ->
+      | Route requests
+    actions:
+      transfer: @utils.transition to @connected_subagent.Support_Agent
+        run @actions.lookup_status
+          set @variables.case_status = @outputs.result
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'handoff-set-reads-outputs')
+    ).toHaveLength(0);
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(1);
+  });
+
+  it('treats @outputs in an if-nested run body as the run output', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+  should_lookup: mutable boolean
+
+start_agent Main:
+  description: "Main topic"
+  actions:
+    lookup_status:
+      description: "Look up a status"
+      target: "flow://Lookup_Status"
+      outputs:
+        result: string
+  reasoning:
+    instructions: ->
+      | Route requests
+    actions:
+      transfer: @utils.transition to @connected_subagent.Support_Agent
+        if @variables.should_lookup:
+          run @actions.lookup_status
+            set @variables.case_status = @outputs.result
+
+connected_subagent Support_Agent:
+  target: "agent://Support_Agent"
+  label: "Support Agent"
+  description: "Handles support"
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'handoff-set-reads-outputs')
+    ).toHaveLength(0);
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(1);
   });
 });
 
@@ -8211,5 +8553,392 @@ subagent done:
       d => d.code === 'set-variables-chained-action'
     );
     expect(chained).toHaveLength(0);
+  });
+});
+
+describe('transitionIgnoredStatementsRule', () => {
+  const MESSAGE =
+    'A `set` under `@utils.transition` is not supported and will not be applied.';
+
+  function runLint(source: string): Diagnostic[] {
+    const ast = parseDocument(source);
+    const engine = createLintEngine();
+    const { diagnostics } = engine.run(ast, testSchemaCtx);
+    return diagnostics;
+  }
+
+  it('warns once per set for every transition target and RHS shape', () => {
+    const source = `
+variables:
+  case_status: mutable string
+  fallback_status: mutable string
+  retry_count: mutable number
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      to_subagent: @utils.transition to @subagent.done
+        set @variables.case_status = "Closed"
+      to_topic: @utils.transition to @topic.done
+        set @variables.case_status = @variables.fallback_status
+      to_connected: @utils.transition to @connected_subagent.Order_Agent
+        set @variables.retry_count = @variables.retry_count + 1
+      with_output: @utils.transition to @subagent.done
+        set @variables.case_status = @outputs.status
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`;
+
+    const warnings = runLint(source).filter(
+      d => d.code === 'transition-set-ignored'
+    );
+    const expectedLines = source
+      .split('\n')
+      .map((line, index) => (line.trimStart().startsWith('set ') ? index : -1))
+      .filter(index => index >= 0);
+
+    expect(warnings).toHaveLength(4);
+    expect(warnings.map(d => d.severity)).toEqual([
+      DiagnosticSeverity.Warning,
+      DiagnosticSeverity.Warning,
+      DiagnosticSeverity.Warning,
+      DiagnosticSeverity.Warning,
+    ]);
+    expect(warnings.map(d => d.message)).toEqual([
+      MESSAGE,
+      MESSAGE,
+      MESSAGE,
+      MESSAGE,
+    ]);
+    expect(warnings.map(d => d.range.start.line)).toEqual(expectedLines);
+    expect(warnings.every(d => d.range.start.line === d.range.end.line)).toBe(
+      true
+    );
+  });
+
+  it('warns for sets nested in if and else branches', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+  should_close: mutable boolean
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      finish: @utils.transition to @subagent.done
+        if @variables.should_close:
+          set @variables.case_status = "Closed"
+        else:
+          set @variables.case_status = "Open"
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`);
+
+    const warnings = diagnostics.filter(
+      d => d.code === 'transition-set-ignored'
+    );
+    expect(warnings).toHaveLength(2);
+    expect(warnings.every(d => d.message === MESSAGE)).toBe(true);
+    const ignoredStatements = diagnostics.filter(
+      d => d.code === 'transition-statement-ignored'
+    );
+    expect(ignoredStatements).toHaveLength(1);
+    expect(ignoredStatements[0].range.end.line).toBe(
+      ignoredStatements[0].range.start.line
+    );
+  });
+
+  it('warns for a set nested in a run body', () => {
+    const source = `
+variables:
+  case_status: mutable string
+subagent main:
+  label: "Main"
+  actions:
+    lookup_status:
+      description: "Look up a status"
+      target: "flow://Lookup_Status"
+      outputs:
+        result: string
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      finish: @utils.transition to @subagent.done
+        run @actions.lookup_status
+          set @variables.case_status = @outputs.result
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`;
+
+    const warnings = runLint(source).filter(
+      d => d.code === 'transition-set-ignored'
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toBe(MESSAGE);
+    expect(warnings[0].range.start.line).toBe(
+      source.split('\n').findIndex(line => line.trimStart().startsWith('set '))
+    );
+    expect(warnings[0].range.end.line).toBe(warnings[0].range.start.line);
+    const ignoredStatements = runLint(source).filter(
+      d => d.code === 'transition-statement-ignored'
+    );
+    expect(ignoredStatements).toHaveLength(1);
+    expect(ignoredStatements[0].range.start.line).toBe(
+      source.split('\n').findIndex(line => line.trimStart().startsWith('run '))
+    );
+    expect(ignoredStatements[0].range.end.line).toBe(
+      ignoredStatements[0].range.start.line
+    );
+  });
+
+  it('warns for an ignored run without requiring a nested set', () => {
+    const source = `
+subagent main:
+  label: "Main"
+  actions:
+    lookup_status:
+      description: "Look up a status"
+      target: "flow://Lookup_Status"
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      finish: @utils.transition to @subagent.done
+        run @actions.lookup_status
+          when @connection.messaging
+            render: @outputs.result
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`;
+
+    const diagnostics = runLint(source);
+    const ignoredStatements = diagnostics.filter(
+      d => d.code === 'transition-statement-ignored'
+    );
+    expect(ignoredStatements).toHaveLength(1);
+    expect(ignoredStatements[0].severity).toBe(DiagnosticSeverity.Warning);
+    expect(ignoredStatements[0].range.start.line).toBe(
+      source.split('\n').findIndex(line => line.trimStart().startsWith('run '))
+    );
+    expect(ignoredStatements[0].range.end.line).toBe(
+      ignoredStatements[0].range.start.line
+    );
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(0);
+  });
+
+  it('warns for an ignored with clause inside a transition statement', () => {
+    const source = `
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      finish: @utils.transition
+        transition to @subagent.done with reason="done"
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`;
+
+    const ignoredStatements = runLint(source).filter(
+      d => d.code === 'transition-statement-ignored'
+    );
+    expect(ignoredStatements).toHaveLength(1);
+    expect(ignoredStatements[0].severity).toBe(DiagnosticSeverity.Warning);
+    expect(ignoredStatements[0].range.start.line).toBe(
+      source
+        .split('\n')
+        .findIndex(line => line.trimStart().startsWith('transition '))
+    );
+  });
+
+  it('does not warn for a transition without a set', () => {
+    const diagnostics = runLint(`
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Route the request
+    actions:
+      finish: @utils.transition to @subagent.done
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(0);
+  });
+
+  it('does not warn for procedure-level unreachable sets', () => {
+    const diagnostics = runLint(`
+variables:
+  case_status: mutable string
+workflow finish:
+  description: "Finish the request"
+  steps: ->
+    transition to @subagent.done
+    set @variables.case_status = "Closed"
+subagent done:
+  label: "Done"
+  reasoning:
+    instructions: ->
+      |Done
+`);
+
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(0);
+    expect(diagnostics.filter(d => d.code === 'unreachable-code')).toHaveLength(
+      1
+    );
+  });
+});
+
+// ============================================================================
+// set-variables-set-form rule tests
+// ============================================================================
+
+describe('setVariablesSetFormRule', () => {
+  function runLint(source: string): Diagnostic[] {
+    const ast = parseDocument(source);
+    const engine = createLintEngine();
+    const { diagnostics } = engine.run(ast, testSchemaCtx);
+    return diagnostics;
+  }
+
+  function setVariablesSource(statements: string): string {
+    return `
+variables:
+  first_name: mutable string
+  other: mutable string
+  count: mutable number
+subagent main:
+  label: "Main"
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      update: @utils.setVariables
+        description: "Update"
+${statements}
+`;
+  }
+
+  const setCodes = ['set-variables-set-ellipsis', 'set-variables-prefer-with'];
+  function setFormDiagnostics(source: string): Diagnostic[] {
+    return runLint(source).filter(d => setCodes.includes(String(d.code)));
+  }
+
+  it('errors on `set @variables.X = ...` and names the with replacement', () => {
+    const diags = setFormDiagnostics(
+      setVariablesSource('        set @variables.first_name = ...')
+    );
+    expect(diags).toHaveLength(1);
+    expect(diags[0].code).toBe('set-variables-set-ellipsis');
+    expect(diags[0].severity).toBe(DiagnosticSeverity.Error);
+    expect(diags[0].message).toBe(
+      "'...' can only be used in a 'with' clause. Use 'with first_name = ...' instead."
+    );
+    expect(diags[0].data?.replacement).toEqual(['with first_name = ...']);
+  });
+
+  it.each([
+    ['a literal', 'set @variables.first_name = "Ada"', 'first_name = "Ada"'],
+    [
+      'a reference',
+      'set @variables.other = @variables.first_name',
+      'other = @variables.first_name',
+    ],
+    [
+      'an expression',
+      'set @variables.count = @variables.count + 1',
+      'count = @variables.count + 1',
+    ],
+  ])(
+    'suggests the with form for a set of %s (Information)',
+    (_label, setStmt, withBody) => {
+      const diags = setFormDiagnostics(
+        setVariablesSource(`        ${setStmt}`)
+      );
+      expect(diags).toHaveLength(1);
+      expect(diags[0].code).toBe('set-variables-prefer-with');
+      expect(diags[0].severity).toBe(DiagnosticSeverity.Information);
+      expect(diags[0].message).toBe(
+        `Prefer 'with ${withBody}' over 'set' in @utils.setVariables.`
+      );
+      expect(diags[0].data?.replacement).toEqual([`with ${withBody}`]);
+      expect(diags[0].range.start.character).toBe(8);
+    }
+  );
+
+  it('reports each set statement independently', () => {
+    const diags = setFormDiagnostics(
+      setVariablesSource(
+        '        set @variables.first_name = "a"\n        set @variables.other = ...'
+      )
+    );
+    expect(diags.map(d => d.code)).toEqual([
+      'set-variables-prefer-with',
+      'set-variables-set-ellipsis',
+    ]);
+  });
+
+  it('is silent for with clauses', () => {
+    const diags = setFormDiagnostics(
+      setVariablesSource(
+        '        with first_name = ...\n        with other = @variables.first_name\n        with count = 1'
+      )
+    );
+    expect(diags).toHaveLength(0);
+  });
+
+  it('is silent for set in before_reasoning and after a normal @actions reasoning action', () => {
+    const diags = setFormDiagnostics(`
+variables:
+  first_name: mutable string
+subagent main:
+  label: "Main"
+  actions:
+    lookup:
+      description: "Look up"
+      target: "flow://Lookup"
+      outputs:
+        found: string
+  before_reasoning: ->
+    set @variables.first_name = "x"
+  reasoning:
+    instructions: ->
+      |Do it
+    actions:
+      do_lookup: @actions.lookup
+        set @variables.first_name = @outputs.found
+`);
+    expect(diags).toHaveLength(0);
   });
 });

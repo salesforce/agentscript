@@ -15,6 +15,7 @@ import {
   isGateOpen,
 } from '@agentscript/language';
 import type { Gates } from '@agentscript/language';
+import { DiagnosticSeverity } from '@agentscript/types';
 import type { Diagnostic } from '@agentscript/types';
 import { agentforceDialect } from '@agentscript/agentforce-dialect';
 import type { ParsedAgentforce } from '@agentscript/agentforce-dialect';
@@ -91,38 +92,65 @@ export function compileSource(
   source: string,
   options: CompileSourceOptions = {}
 ): AgentforceCompileResult {
-  const parser = getParser();
-
-  const tree = parser.parse(source);
-  const parseResult = parseAndLint(tree.rootNode, agentforceDialect, {
-    gates: options.gates,
-  });
-
-  const document = Document.create(
-    parseResult.ast as ParsedAgentforce,
-    parseResult.diagnostics,
-    parseResult.store,
-    parser,
-    options.gates
-  );
-
   const inlineConditionSlots = isGateOpen(
     options.gates,
     INLINE_CONDITION_SLOTS_GATE
   );
-  const compileResult: CompileResult = compile(
-    parseResult.ast as ParsedAgentforce,
-    { inlineConditionSlots }
-  );
 
-  // Parse, lint, and compile all run over the same source, so one problem can
-  // be reported by more than one step. Collapse repeats (keeping the highest
-  // severity, then the earliest step) before surfacing them. The parse+lint
-  // diagnostics come first so they win ties over the later compile step.
-  const diagnostics = dedupeDiagnostics([
-    ...parseResult.diagnostics,
-    ...compileResult.diagnostics,
-  ]);
+  let document: Document;
+  let compileResult: CompileResult;
+  let diagnostics: Diagnostic[];
+  try {
+    const parser = getParser();
+
+    const tree = parser.parse(source);
+    const parseResult = parseAndLint(tree.rootNode, agentforceDialect, {
+      gates: options.gates,
+    });
+
+    document = Document.create(
+      parseResult.ast as ParsedAgentforce,
+      parseResult.diagnostics,
+      parseResult.store,
+      parser,
+      options.gates
+    );
+
+    compileResult = compile(parseResult.ast as ParsedAgentforce, {
+      inlineConditionSlots,
+    });
+
+    // Parse, lint, and compile all run over the same source, so one problem
+    // can be reported by more than one step. Collapse repeats (keeping the
+    // highest severity, then the earliest step) before surfacing them. The
+    // parse+lint diagnostics come first so they win ties over the later
+    // compile step.
+    diagnostics = dedupeDiagnostics([
+      ...parseResult.diagnostics,
+      ...compileResult.diagnostics,
+    ]);
+  } catch (error) {
+    // Pathologically deep nesting (e.g. thousands of nested parentheses) can
+    // still exhaust the call stack somewhere in the pipeline. Report it as an
+    // error diagnostic on an empty document, as `parse()` does for failures,
+    // rather than throwing.
+    if (!isStackOverflow(error)) throw error;
+    const diagnostic: Diagnostic = {
+      range: {
+        start: { line: 0, character: 0 },
+        end: { line: 0, character: 0 },
+      },
+      message:
+        'Compilation failed: the script is nested too deeply to process ' +
+        `(${error.message}). Simplify its most deeply nested expressions.`,
+      severity: DiagnosticSeverity.Error,
+      code: 'stack-overflow',
+      source: 'compiler',
+    };
+    document = Document.empty([diagnostic]);
+    compileResult = compile(document.ast, { inlineConditionSlots });
+    diagnostics = [diagnostic];
+  }
 
   // Sort diagnostics by severity (Error=1 first), then line, then column
   diagnostics.sort(
@@ -147,4 +175,20 @@ export function compileSource(
     document,
     inlineConditionSlots,
   };
+}
+
+/**
+ * True for a JS engine call-stack overflow: a `RangeError` in V8 and
+ * JavaScriptCore, an `InternalError` (no global constructor elsewhere) in
+ * SpiderMonkey.
+ */
+function isStackOverflow(error: unknown): error is Error {
+  if (error instanceof RangeError) {
+    return error.message.includes('Maximum call stack size exceeded');
+  }
+  return (
+    error instanceof Error &&
+    error.name === 'InternalError' &&
+    error.message.includes('too much recursion')
+  );
 }

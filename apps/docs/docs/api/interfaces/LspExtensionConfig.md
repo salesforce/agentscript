@@ -1,14 +1,18 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: LspExtensionConfig
 
+Defined in: [monaco/src/lsp-extension.ts:31](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L31)
+
 ## Properties
 
-### dialectConfig()?
+### dialectConfig?
 
-> `optional` **dialectConfig**: () => `string`
+> `optional` **dialectConfig?**: () => `string`
+
+Defined in: [monaco/src/lsp-extension.ts:41](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L41)
 
 Function to read dialect configuration
 
@@ -16,33 +20,36 @@ Function to read dialect configuration
 
 `string`
 
-#### Defined in
-
-[monaco/src/lsp-extension.ts:39](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L39)
-
 ---
 
 ### documentPatterns?
 
-> `optional` **documentPatterns**: `string`[]
+> `optional` **documentPatterns?**: `string`[]
+
+Defined in: [monaco/src/lsp-extension.ts:39](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L39)
 
 Document glob patterns to match (e.g., ['**/*.agent'])
 
-#### Defined in
+---
 
-[monaco/src/lsp-extension.ts:37](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L37)
+### gates?
+
+> `optional` **gates?**: `Readonly`\<`Record`\<`string`, `boolean`\>\>
+
+Defined in: [monaco/src/lsp-extension.ts:46](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L46)
+
+Resolved feature gates (gate id → open), forwarded to the LSP server via
+`initializationOptions.gates`. Gates absent from the map are closed.
 
 ---
 
 ### languageId?
 
-> `optional` **languageId**: `string`
+> `optional` **languageId?**: `string`
+
+Defined in: [monaco/src/lsp-extension.ts:35](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L35)
 
 Language ID (default: 'agentscript')
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:33](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L33)
 
 ---
 
@@ -50,20 +57,16 @@ Language ID (default: 'agentscript')
 
 > **serverUrl**: `string`
 
+Defined in: [monaco/src/lsp-extension.ts:33](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L33)
+
 URL to the LSP server worker bundle
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:31](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L31)
 
 ---
 
 ### version?
 
-> `optional` **version**: `string`
+> `optional` **version?**: `string`
+
+Defined in: [monaco/src/lsp-extension.ts:37](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/lsp-extension.ts#L37)
 
 Extension version
-
-#### Defined in
-
-[monaco/src/lsp-extension.ts:35](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/lsp-extension.ts#L35)

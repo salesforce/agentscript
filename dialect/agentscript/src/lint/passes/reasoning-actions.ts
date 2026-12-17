@@ -67,27 +67,62 @@ interface RawReasoningAction {
 export const reasoningActionsKey =
   storeKey<ReasoningActionEntry[]>('reasoning-actions');
 
-export interface SetVariablesEntry {
+interface ReasoningActionBlockInfo {
   topicName: string;
   /** The ReasoningActionBlock AST node. */
   ra: Record<string, unknown>;
-  /** WithClause statements within the setVariables block. */
+  /** Statements within the reasoning action block. */
   statements: Array<Record<string, unknown>> | undefined;
-  /** Range of the @utils.setVariables expression. */
+  /** Range of the reasoning action's colinear expression. */
   actionRefRange: Range | undefined;
 }
+
+export type SetVariablesEntry = ReasoningActionBlockInfo;
 
 export const setVariablesEntriesKey = storeKey<SetVariablesEntry[]>(
   'set-variables-entries'
 );
 
-export interface TransitionEntry {
-  /** Statements on the `@utils.transition` reasoning action. */
-  statements: Array<Record<string, unknown>> | undefined;
-}
+export type TransitionEntry = ReasoningActionBlockInfo;
 
 export const transitionEntriesKey =
   storeKey<TransitionEntry[]>('transition-entries');
+
+function* iterateReasoningActions(
+  root: AstNodeLike,
+  nodeKeys: Iterable<string>
+): Generator<ReasoningActionBlockInfo> {
+  for (const nodeKey of nodeKeys) {
+    const nodeMap = root[nodeKey];
+    if (!nodeMap || !isNamedMap(nodeMap)) continue;
+
+    for (const [topicName, block] of nodeMap as NamedMap<unknown>) {
+      if (!block || typeof block !== 'object') continue;
+      const reasoning = (block as AstNodeLike).reasoning;
+      if (!reasoning || typeof reasoning !== 'object') continue;
+
+      const actions = (reasoning as Record<string, unknown>).actions;
+      if (!actions || !isNamedMap(actions)) continue;
+
+      for (const [, actionBlock] of actions as NamedMap<unknown>) {
+        if (!actionBlock || typeof actionBlock !== 'object') continue;
+        const ra = actionBlock as Record<string, unknown>;
+        if (ra.__kind !== 'ReasoningActionBlock') continue;
+
+        const valueCst = (ra.value as Record<string, unknown> | undefined)
+          ?.__cst as CstMeta | undefined;
+        yield {
+          topicName,
+          ra,
+          statements: ra.statements as
+            Array<Record<string, unknown>> | undefined,
+          actionRefRange:
+            valueCst?.range ?? (ra.__cst as CstMeta | undefined)?.range,
+        };
+      }
+    }
+  }
+}
 
 class ReasoningActionsAnalyzer implements LintPass {
   readonly id = reasoningActionsKey;
@@ -107,99 +142,84 @@ class ReasoningActionsAnalyzer implements LintPass {
     const transitionEntries: TransitionEntry[] = [];
     const rootObj = root as AstNodeLike;
 
-    // Support both 'subagent' (base dialect) and 'topic' (agentforce dialect)
-    const subagentKeys = new Set([
+    // Support both 'subagent' (base dialect) and 'topic' (agentforce dialect).
+    // Orchestrator reasoning actions use name-only action references, so they
+    // must not run through the target-reference validation below.
+    const reasoningNodeKeys = new Set([
       ...resolveNamespaceKeys('subagent', ctx),
       ...resolveNamespaceKeys('topic', ctx),
     ]);
-    for (const topicKey of subagentKeys) {
-      const topicMap = rootObj[topicKey];
-      if (!topicMap || !isNamedMap(topicMap)) continue;
+    for (const entry of iterateReasoningActions(rootObj, reasoningNodeKeys)) {
+      const { topicName, ra, statements, actionRefRange } = entry;
 
-      for (const [topicName, block] of topicMap as NamedMap<unknown>) {
-        if (!block || typeof block !== 'object') continue;
-        const topic = block as AstNodeLike;
-
-        const reasoning = topic.reasoning;
-        if (!reasoning || typeof reasoning !== 'object') continue;
-
-        const reasoningObj = reasoning as Record<string, unknown>;
-        const raActions = reasoningObj.actions;
-        if (!raActions || !isNamedMap(raActions)) continue;
-
-        for (const [, raBlock] of raActions as NamedMap<unknown>) {
-          if (!raBlock || typeof raBlock !== 'object') continue;
-          const ra = raBlock as Record<string, unknown>;
-          if (ra.__kind !== 'ReasoningActionBlock') continue;
-
-          // Check if the reasoning action has any colinear value at all.
-          // A missing value means the author wrote something like:
-          //   actions Find_Products:
-          // without a target like @actions.X, @utils.transition, etc.
-          if (!ra.value) {
-            const raCst = ra.__cst as CstMeta | undefined;
-            if (raCst) {
-              attachDiagnostic(
-                ra,
-                lintDiagnostic(
-                  raCst.range,
-                  `Reasoning action is missing a target reference (e.g., @actions.Name, @utils.transition, @utils.setVariables)`,
-                  DiagnosticSeverity.Error,
-                  'missing-action-reference'
-                )
-              );
-            }
-            continue;
-          }
-
-          const statements = ra.statements as
-            | Array<Record<string, unknown>>
-            | undefined;
-
-          const valueCst = (ra.value as Record<string, unknown> | undefined)
-            ?.__cst as CstMeta | undefined;
-          const actionRefRange =
-            valueCst?.range ?? (ra.__cst as CstMeta | undefined)?.range;
-
-          // Try @actions.X first
-          const refActionName = resolveColinearAction(ra);
-          if (refActionName) {
-            raw.push({
-              topicName,
-              refActionName,
-              namespace: 'actions',
-              ra,
-              statements,
-              actionRefRange,
-            });
-            continue;
-          }
-
-          // Try @connected_subagent.X
-          const decomposed = decomposeAtMemberExpression(ra.value);
-          if (decomposed && decomposed.namespace === 'connected_subagent') {
-            raw.push({
-              topicName,
-              refActionName: decomposed.property,
-              namespace: 'connected_subagent',
-              ra,
-              statements,
-              actionRefRange,
-            });
-          } else if (
-            decomposed &&
-            decomposed.namespace === 'utils' &&
-            decomposed.property === 'setVariables'
-          ) {
-            setVarEntries.push({ topicName, ra, statements, actionRefRange });
-          } else if (
-            decomposed &&
-            decomposed.namespace === 'utils' &&
-            decomposed.property === 'transition'
-          ) {
-            transitionEntries.push({ statements });
-          }
+      // Check if the reasoning action has any colinear value at all.
+      // A missing value means the author wrote something like:
+      //   actions Find_Products:
+      // without a target like @actions.X, @utils.transition, etc.
+      if (!ra.value) {
+        const raCst = ra.__cst as CstMeta | undefined;
+        if (raCst) {
+          attachDiagnostic(
+            ra,
+            lintDiagnostic(
+              raCst.range,
+              `Reasoning action is missing a target reference (e.g., @actions.Name, @utils.transition, @utils.setVariables)`,
+              DiagnosticSeverity.Error,
+              'missing-action-reference'
+            )
+          );
         }
+        continue;
+      }
+
+      // Try @actions.X first
+      const refActionName = resolveColinearAction(ra);
+      if (refActionName) {
+        raw.push({
+          topicName,
+          refActionName,
+          namespace: 'actions',
+          ra,
+          statements,
+          actionRefRange,
+        });
+        continue;
+      }
+
+      // Try @connected_subagent.X
+      const decomposed = decomposeAtMemberExpression(ra.value);
+      if (decomposed && decomposed.namespace === 'connected_subagent') {
+        raw.push({
+          topicName,
+          refActionName: decomposed.property,
+          namespace: 'connected_subagent',
+          ra,
+          statements,
+          actionRefRange,
+        });
+      } else if (
+        decomposed &&
+        decomposed.namespace === 'utils' &&
+        decomposed.property === 'setVariables'
+      ) {
+        setVarEntries.push(entry);
+      } else if (
+        decomposed &&
+        decomposed.namespace === 'utils' &&
+        decomposed.property === 'transition'
+      ) {
+        transitionEntries.push(entry);
+      }
+    }
+
+    const orchestratorKeys = new Set(resolveNamespaceKeys('orchestrator', ctx));
+    for (const entry of iterateReasoningActions(rootObj, orchestratorKeys)) {
+      const decomposed = decomposeAtMemberExpression(entry.ra.value);
+      if (decomposed?.namespace !== 'utils') continue;
+      if (decomposed.property === 'setVariables') {
+        setVarEntries.push(entry);
+      } else if (decomposed.property === 'transition') {
+        transitionEntries.push(entry);
       }
     }
 

@@ -1091,8 +1091,7 @@ start_agent main:
       n => n.developer_name === 'main'
     )! as SubAgentNode;
     const bri = (node.before_reasoning_iteration ?? []) as (
-      | Action
-      | HandOffAction
+      Action | HandOffAction
     )[];
     expect(writesSlot(bri)).toBe(true);
     expect(JSON.stringify(node.file_references)).toContain(CONDITION_SLOT_1);

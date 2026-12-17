@@ -43,12 +43,7 @@ import type { Diagnostic, SyntaxNode } from '@agentscript/types';
 import { toRange } from '@agentscript/types';
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 const JSON_KEYWORDS: ReadonlyMap<string, JsonValue> = new Map([
   ['true', true],

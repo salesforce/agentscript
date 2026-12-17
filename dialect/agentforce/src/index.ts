@@ -19,6 +19,8 @@ export {
   KnowledgeBlock,
   ConnectionBlock,
   ConnectionsBlock,
+  McpServerBlock,
+  McpServersBlock,
   ConnectionReasoningBlock,
   AvailableFormatBlock,
   AvailableFormatsBlock,
@@ -77,6 +79,7 @@ import type {
   AFStartAgentBlock,
   AFWorkflowProcedureBlock,
   ConnectionBlock,
+  McpServerBlock,
   AccessBlock,
   ModalityBlock,
   VoiceModalitySchema,
@@ -97,6 +100,7 @@ export type ParsedWorkflowProcedure = InferFieldType<
 >;
 export type ParsedKnowledge = InferFieldType<typeof KnowledgeBlock>;
 export type ParsedConnection = InferFieldType<typeof ConnectionBlock>;
+export type ParsedMcpServer = InferFieldType<typeof McpServerBlock>;
 export type ParsedAccess = InferFieldType<typeof AccessBlock>;
 export type ParsedModality = InferFieldType<typeof ModalityBlock>;
 export type ParsedVoiceModality = InferFields<typeof VoiceModalitySchema>;
@@ -116,6 +120,13 @@ export type ParsedRecommendedPrompts = InferFieldType<
 export { defaultRules } from './lint/passes/index.js';
 export { SCHEMA_COMPONENT_TYPES } from './lint/passes/connection-validation.js';
 export { parseSchemaComponent } from './lint/passes/response-format-shape.js';
+export {
+  UNSUPPORTED_WELCOME_JINJA_TAG_MESSAGE,
+  UNSUPPORTED_WELCOME_STATEMENT_MESSAGE,
+  findWelcomeJinjaTagLines,
+  findUnsupportedWelcomeReferences,
+  unsupportedWelcomeConditionMessage,
+} from './lint/passes/system-message-variables.js';
 
 export { buildSerializedSchema } from './schema-serialize.js';
 export type {

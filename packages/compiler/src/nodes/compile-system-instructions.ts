@@ -62,6 +62,33 @@ export function compileSystemInstructions(
   return EMPTY_SYSTEM_INSTRUCTIONS;
 }
 
+/**
+ * Compile the global `system.instructions` as static text for an isolated
+ * orchestrator, which adds them before its own instructions.
+ *
+ * Returns undefined when there are none, or when they use `if`: an isolated
+ * orchestrator has no step that rebuilds them, so the `isolation` lint pass
+ * reports the conditional instead.
+ */
+export function compileStaticSystemInstructions(
+  systemBlock: ParsedSystem | undefined,
+  ctx: CompilerContext
+): string | undefined {
+  const value = systemBlock?.instructions;
+  if (!value) return undefined;
+  const statements = extractProcedureStatements(value);
+  if (statements) {
+    if (!validateSystemInstructionStatements(statements, ctx)) return undefined;
+    if (statements.some(statement => statement instanceof IfStatement)) {
+      return undefined;
+    }
+  }
+  const instructions = dedent(
+    compileTemplateValue(value, ctx, { allowActionReferences: true })
+  );
+  return instructions || undefined;
+}
+
 function compileInstructionValue(
   value: unknown,
   ctx: CompilerContext

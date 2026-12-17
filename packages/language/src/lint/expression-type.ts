@@ -175,3 +175,41 @@ export function inferredTypeLabel(type: string): string {
   if (type === 'boolean') return 'a boolean';
   return `'${type}'`;
 }
+
+/** Declared type names that only hold whole numbers. */
+const WHOLE_NUMBER_TYPES = new Set(['integer', 'long']);
+
+/**
+ * True when `expr` is a numeric literal with no fractional part, optionally
+ * signed (`2`, `-2`, `+2`, `2.0`). `2.0` counts: its value is whole, and the
+ * parser does not keep the spelling apart from the CST text.
+ */
+export function isWholeNumberLiteral(expr: unknown): boolean {
+  if (!expr || typeof expr !== 'object') return false;
+  const obj = expr as Record<string, unknown>;
+  if (obj.__kind === 'NumberLiteral') {
+    return typeof obj.value === 'number' && Number.isInteger(obj.value);
+  }
+  if (
+    obj.__kind === 'UnaryExpression' &&
+    (obj.operator === '-' || obj.operator === '+')
+  ) {
+    return isWholeNumberLiteral(obj.operand);
+  }
+  return false;
+}
+
+/**
+ * Whether `expr`, inferred as `number`, may be assigned to a slot declared as
+ * `integer` or `long`. Only whole-number literals qualify: a `number`-typed
+ * variable or arithmetic result may hold a fraction.
+ */
+export function numberLiteralFitsType(
+  declared: string,
+  expr: unknown
+): boolean {
+  return (
+    WHOLE_NUMBER_TYPES.has(declared.toLowerCase().trim()) &&
+    isWholeNumberLiteral(expr)
+  );
+}

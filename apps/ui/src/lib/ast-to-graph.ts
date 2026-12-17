@@ -295,8 +295,7 @@ function extractAllTopicTransitions(
 
     // 3. reasoning.actions (Map of ReasoningActionBlock)
     const reasoningActions = reasoning.actions as
-      | NamedMap<Record<string, unknown>>
-      | undefined;
+      NamedMap<Record<string, unknown>> | undefined;
     if (isNamedMap(reasoningActions)) {
       for (const [, ab] of reasoningActions) {
         const stmts = ab.statements as Statement[] | undefined;
@@ -348,8 +347,7 @@ function extractTransitionsFromReasoningAction(
 function getAllTopicNames(ast: AgentScriptAST): Set<string> {
   const names = new Set<string>();
   const startAgent = ast.start_agent as
-    | NamedMap<Record<string, unknown>>
-    | undefined;
+    NamedMap<Record<string, unknown>> | undefined;
   const topics = ast.topic as NamedMap<Record<string, unknown>> | undefined;
   if (isNamedMap(startAgent)) {
     for (const name of startAgent.keys()) names.add(name as string);
@@ -485,8 +483,7 @@ export function astToOverviewGraph(ast: AgentScriptAST): {
 
   // Start Agent nodes
   const startAgent = ast.start_agent as
-    | NamedMap<Record<string, unknown>>
-    | undefined;
+    NamedMap<Record<string, unknown>> | undefined;
   if (isNamedMap(startAgent)) {
     for (const [name, block] of startAgent) {
       const nodeId = `start_agent-${name}`;
@@ -548,8 +545,7 @@ export function astToOverviewGraph(ast: AgentScriptAST): {
 /** Resolve a topic name to its node ID (checking start_agent first, then topic). */
 function findTopicNodeId(name: string, ast: AgentScriptAST): string {
   const startAgent = ast.start_agent as
-    | NamedMap<Record<string, unknown>>
-    | undefined;
+    NamedMap<Record<string, unknown>> | undefined;
   if (isNamedMap(startAgent) && startAgent.has(name)) {
     return `start_agent-${name}`;
   }
@@ -882,8 +878,7 @@ export function astToTopicDetailGraph(
 
     // 2d. Agent Reasoning (LLM node)
     const reasoningActions = reasoning.actions as
-      | NamedMap<Record<string, unknown>>
-      | undefined;
+      NamedMap<Record<string, unknown>> | undefined;
     const actionDisplayNames: string[] = [];
     const actionKeyNames: string[] = [];
     if (isNamedMap(reasoningActions)) {

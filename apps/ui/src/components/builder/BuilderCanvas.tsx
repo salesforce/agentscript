@@ -248,13 +248,11 @@ export function BuilderCanvas({
 
       // Check if entries are ReasoningActionBlocks
       const firstEntry = value.values().next().value as
-        | { __kind?: string }
-        | undefined;
+        { __kind?: string } | undefined;
       if (firstEntry?.__kind === 'ReasoningActionBlock') {
         // Resolve topic-level action definitions from the parent block
         const topicActions = blockObj?.actions as
-          | NamedMap<Record<string, unknown>>
-          | undefined;
+          NamedMap<Record<string, unknown>> | undefined;
         return (
           <ReasoningActionList
             entries={value as NamedMap<Record<string, unknown>>}
@@ -367,8 +365,7 @@ export function BuilderCanvas({
       const control = resolveFieldControl(fieldInfo);
       if (control === 'procedure-editor') {
         const valLike = value as
-          | { __kind?: string; statements?: unknown[] }
-          | undefined;
+          { __kind?: string; statements?: unknown[] } | undefined;
         return (
           <ProcedureField
             value={valLike ? (valLike as never) : undefined}
@@ -489,8 +486,7 @@ export function BuilderCanvas({
           isNamedMap(fieldValue)
         ) {
           const firstEntry = fieldValue.values().next().value as
-            | { __kind?: string }
-            | undefined;
+            { __kind?: string } | undefined;
           if (firstEntry?.__kind === 'ActionBlock') return null;
         }
 

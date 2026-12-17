@@ -77,8 +77,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.rag_feature_config_id).toBe('ARFPC_ProductKnowledge_12345');
   });
@@ -97,8 +96,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.rag_feature_config_id).toBe('ARFPC_123');
     expect(params?.debug).toBe(true);
@@ -114,8 +112,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     // additional_parameters may still exist for reset_to_initial_node, but
     // should not contain rag_feature_config_id
     expect(params?.rag_feature_config_id).toBeUndefined();
@@ -142,8 +139,7 @@ start_agent main:
     const { output, diagnostics } = compileSource(source);
     // rag_feature_config_id flows to additional_parameters
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBe('ARFPC_123');
     // No errors expected
     const errors = diagnostics.filter(
@@ -166,8 +162,7 @@ start_agent main:
 `;
     const { output, diagnostics } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBe('ARFPC_123');
     const errors = diagnostics.filter(
       d => d.severity === DiagnosticSeverity.Error
@@ -190,8 +185,7 @@ start_agent main:
 `;
     const { output, diagnostics } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBe('ARFPC_ProductKnowledge_12345');
     const errors = diagnostics.filter(
       d => d.severity === DiagnosticSeverity.Error
@@ -213,8 +207,7 @@ start_agent main:
 `;
     const { output, diagnostics } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBe('ARFPC_123');
     const errors = diagnostics.filter(
       d => d.severity === DiagnosticSeverity.Error
@@ -614,8 +607,7 @@ start_agent main:
     const { output, diagnostics } = compileSource(source);
     // Without rag_feature_config_id, it should not appear in additional_parameters
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBeUndefined();
     // No compile errors
     const errors = diagnostics.filter(
@@ -644,8 +636,7 @@ start_agent main:
     expect(output.global_configuration.developer_name).toBe('TestBot');
     expect(output.agent_version.initial_node).toBe('main');
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.rag_feature_config_id).toBe('ARFPC_123');
   });
 

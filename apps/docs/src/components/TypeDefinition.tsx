@@ -18,7 +18,13 @@
 
 import React from 'react';
 import CodeBlock from '@theme/CodeBlock';
-import extractedTypes from '../data/extracted-types.json';
+import extractedTypesJson from '../data/extracted-types.json';
+
+// Shape written by extract-types.ts; the JSON import alone types as `{}` when empty.
+const extractedTypes: Record<
+  string,
+  { kind: string; code: string; file: string; line: number } | undefined
+> = extractedTypesJson;
 
 interface TypeDefinitionProps {
   name: string;

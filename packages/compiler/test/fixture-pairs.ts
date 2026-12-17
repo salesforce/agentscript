@@ -280,6 +280,8 @@ export const FIXTURES: string[] = [
   'edge_topic_no_reasoning.agent',
   'edge_vars_all_types.agent',
   'edge_vars_custom_fields.agent',
+  'welcome_conditional_if_else.agent',
+  'welcome_conditional_else_if.agent',
   'edge_vars_defaults.agent',
   'edge_vars_linked_types.agent',
   'edge_vars_lists.agent',
@@ -298,6 +300,7 @@ export const FIXTURES: string[] = [
   'mixed_syntax_multi_topic.agent',
   // Context block fixtures
   'context_memory_agent.agent',
+  'context_memory_sharing.agent',
   'context_full_agent.agent',
   // Recommended prompts fixtures
   'recommendations_agent.agent',
@@ -349,6 +352,9 @@ export const FIXTURES: string[] = [
   // agent_version.processors.
   'processors_default_only.agent',
   'processors_single.agent',
+  // Isolation + MCP servers: config.isolation and top-level mcp_servers compile
+  // to agent_version.isolation / agent_version.mcp_servers.
+  'isolation_mcp_servers.agent',
   // Large synthetic fixture for perf-guard corpus stress testing.
   'large_script_perf_test_01.agent',
   // Medium synthetic fixture for perf-guard corpus stress testing.
