@@ -8,7 +8,10 @@
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod';
 import type { Range } from '@agentscript/types';
-import { byoClientConfig } from '../src/generated/agent-dsl.js';
+import {
+  agentDslAuthoring,
+  byoClientConfig,
+} from '../src/generated/agent-dsl.js';
 import { snakeKeysToCamel } from '../src/snake-to-camel.js';
 
 const PROTOTYPE_KEYS = [
@@ -149,4 +152,47 @@ describe('snakeKeysToCamel', () => {
     expect(JSON.stringify(output)).toBe(JSON.stringify(input));
     expect(result.ranges.get(output)).toEqual(new Map([['__proto__', RANGE]]));
   });
+});
+
+test('converts each agent version in the array form and remaps its source range', () => {
+  const version = {
+    developer_name: 'v1',
+    planner_type: 'AiCopilot__ReAct',
+    initial_node: 'start',
+    nodes: [],
+    additional_parameters: { user_key: 'keep' },
+  };
+  const input = agentDslAuthoring.parse({
+    schema_version: '1',
+    global_configuration: {
+      developer_name: 'Demo',
+      label: 'Demo',
+      agent_type: 'EinsteinServiceAgent',
+    },
+    agent_version: [version, { ...version, developer_name: 'v2' }],
+  });
+  const versions = input.agent_version;
+  if (!Array.isArray(versions)) throw new Error('Expected version array');
+  const ranges = new WeakMap<object, Map<string, Range>>([
+    [versions[1], new Map([['initial_node', RANGE]])],
+  ]);
+
+  const result = snakeKeysToCamel(input, ranges, agentDslAuthoring);
+  const output = result.value as { agentVersion: Record<string, unknown>[] };
+  expect(output.agentVersion.map(v => v.developerName)).toEqual(['v1', 'v2']);
+  expect(output.agentVersion[0].additionalParameters).toEqual({
+    user_key: 'keep',
+  });
+  expect(result.ranges.get(output.agentVersion[1])?.get('initialNode')).toEqual(
+    RANGE
+  );
+});
+
+test('preserves user keys when multiple array alternatives are possible', () => {
+  const schema = z.union([
+    z.array(z.object({ user_key: z.string() })),
+    z.array(z.record(z.string(), z.string())),
+  ]);
+  const input = [{ user_key: 'value' }];
+  expect(snakeKeysToCamel(input, new WeakMap(), schema).value).toEqual(input);
 });

@@ -68,6 +68,18 @@ function unwrap(schema: ZodType | undefined): ZodType | undefined {
   return cur;
 }
 
+function arrayElementSchema(schema: ZodType | undefined): ZodType | undefined {
+  const def = getDef(unwrap(schema));
+  if (def?.type !== 'union') return def?.element;
+
+  // agent_version accepts either a single object or an array. Avoid
+  // guessing between multiple array alternatives with different keys.
+  const arrays = (def.options ?? [])
+    .map(option => getDef(unwrap(option)))
+    .filter(option => option?.type === 'array');
+  return arrays.length === 1 ? arrays[0]?.element : undefined;
+}
+
 /**
  * Collect all object shapes that could apply to `value`. Handles unions,
  * intersections, and discriminated unions. Returns a merged shape plus a
@@ -183,8 +195,7 @@ export function snakeKeysToCamel(
 
   function walk(input: unknown, currentSchema: ZodType | undefined): unknown {
     if (Array.isArray(input)) {
-      const elemDef = getDef(unwrap(currentSchema));
-      const elemSchema = elemDef?.element;
+      const elemSchema = arrayElementSchema(currentSchema);
       return input.map(item => walk(item, elemSchema));
     }
     if (input !== null && typeof input === 'object') {
