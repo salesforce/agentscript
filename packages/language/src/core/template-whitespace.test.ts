@@ -211,3 +211,15 @@ describe('Template whitespace preservation - normalizeBlankLines bug', () => {
     });
   });
 });
+
+describe('template line endings', () => {
+  it.each([
+    '|\n            Hello\n            World',
+    '|\n\n            Hello\n              World',
+    '| Hello\n          World',
+  ])('preserves the same content for LF and CRLF in %j', source => {
+    expect(getTemplateContent(source.replaceAll('\n', '\r\n'))).toBe(
+      getTemplateContent(source)
+    );
+  });
+});

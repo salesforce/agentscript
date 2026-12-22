@@ -138,6 +138,14 @@ export function parseTemplateParts(
  * source column.
  */
 function dedentTemplateParts(parts: TemplatePart[], node: SyntaxNode): void {
+  // Normalize text before measuring indentation and counting leading newlines.
+  // Keep the original CST and its source offsets intact.
+  for (const part of parts) {
+    if (part instanceof TemplateText) {
+      part.value = part.value.replace(/\r\n/g, '\n');
+    }
+  }
+
   // Build the full text to compute base indentation.
   const fullText = parts
     .map(p => (p instanceof TemplateText ? p.value : 'X'))
