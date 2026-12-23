@@ -113,7 +113,18 @@ export class NumberLiteral extends ExpressionBase {
     if (this.__cst) {
       return this.__cst.node.text;
     }
-    return String(this.value);
+    const text = String(this.value);
+    const e = text.indexOf('e');
+    if (e === -1) return text;
+
+    // AgentScript accepts decimals only. JS uses exponents below 1e-6 and
+    // from 1e21, so the decimal point always falls outside the digits.
+    const sign = this.value < 0 ? '-' : '';
+    const digits = text.slice(sign.length, e).replace('.', '');
+    const exponent = Number(text.slice(e + 1));
+    return exponent < 0
+      ? sign + '0.' + '0'.repeat(-exponent - 1) + digits
+      : sign + digits.padEnd(exponent + 1, '0');
   }
 
   static parse(node: SyntaxNode): Parsed<NumberLiteral> {

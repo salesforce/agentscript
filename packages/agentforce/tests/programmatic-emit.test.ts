@@ -40,6 +40,7 @@ import {
   TransitionStatement,
   UnknownStatement,
 } from '@agentscript/language';
+import { emitComponent, getParser, parseComponent } from '../src/index.js';
 
 const ctx = { indent: 0 };
 const indented = { indent: 1 };
@@ -72,6 +73,33 @@ describe('programmatic construction and emit', () => {
 
     test('NumberLiteral emits decimal', () => {
       expect(new NumberLiteral(3.14).__emit(ctx)).toBe('3.14');
+    });
+
+    test.each([
+      [1e-6, '0.000001'],
+      [2.5e-7, '0.00000025'],
+      [-2.5e-7, '-0.00000025'],
+      [1e20, '100000000000000000000'],
+      [1e21, '1000000000000000000000'],
+      [-1.25e21, '-1250000000000000000000'],
+    ] as const)(
+      'NumberLiteral emits %s as a valid decimal',
+      (value, expected) => {
+        const text = emitComponent(new NumberLiteral(value));
+        expect(text).toBe(expected);
+        const source = `variables:\n    x: mutable number = ${text}\n`;
+        expect(getParser().parse(source).rootNode.hasError).toBe(false);
+        const parsed = parseComponent(text, 'expression');
+        expect(parsed).toMatchObject(
+          value < 0 ? { operand: { value: -value } } : { value }
+        );
+      }
+    );
+
+    test('NumberLiteral preserves the original decimal spelling', () => {
+      expect(emitComponent(parseComponent('0.0000002500', 'expression'))).toBe(
+        '0.0000002500'
+      );
     });
 
     test('NumberLiteral emits zero', () => {
