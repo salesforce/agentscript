@@ -353,10 +353,6 @@ topic issue_resolver:
                     is_displayable: False
             target: "flow://ReportShippingIssue"
 
-    before_reasoning:
-        if @variables.issue_type == "return" and @variables.return_eligible == False:
-            set @variables.return_eligible = True
-
     reasoning:
         instructions: ->
             |   I understand you're having an issue with your order. Let me help you resolve this.
@@ -374,6 +370,7 @@ topic issue_resolver:
                 What specific assistance do you need?
         actions:
             initiate_return: @actions.Process_Return_Request
+                available when @variables.return_eligible == True
                 with order_number=@variables.order_number
                 with return_reason=@variables.issue_type
                 with customer_id=@variables.customer_id
