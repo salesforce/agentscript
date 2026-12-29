@@ -69,6 +69,7 @@ describe('parse -> emit preserves grouping', () => {
     'a if (b if c else d) else e',
     'a if b else (c if d else e)',
     '(a + b).c',
+    '(1).real',
     '(a or b)[0]',
     '(a or b)(x)',
     'f((a or b), (c + d))',
@@ -198,6 +199,17 @@ describe('programmatic expressions get parentheses from precedence', () => {
     expect(emit(new CallExpression(sum(), [num(1)]))).toBe('(a + b)(1)');
     expect(emit(new SpreadExpression(sum()))).toBe('*(a + b)');
   });
+
+  it.each([0, 1, 1.5, -1, -1.5])(
+    'groups numeric member receivers: %s',
+    value => {
+      const text = emit(new MemberExpression(num(value), 'real'));
+      expect(text).toBe(`(${value}).real`);
+      expect(parse(`key: ${text}`).rootNode.hasError).toBe(false);
+      expect(parseExpr(text)).toBeInstanceOf(MemberExpression);
+      expect(emit(parseExpr(text))).toBe(text);
+    }
+  );
 
   it('does not double-wrap expressions that carry source grouping', () => {
     const inner = new BinaryExpression(id('a'), '+', id('b'));
