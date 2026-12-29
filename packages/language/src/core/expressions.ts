@@ -279,7 +279,12 @@ export class MemberExpression extends ExpressionBase {
   }
 
   __emit(ctx: EmitContext): string {
-    return `${emitOperand(this.object, ctx, PRECEDENCE.postfix)}.${this.property}`;
+    // Group numbers so the member dot cannot be consumed as a decimal point.
+    const object =
+      this.object instanceof NumberLiteral
+        ? `(${this.object.__emit(ctx)})`
+        : emitOperand(this.object, ctx, PRECEDENCE.postfix);
+    return `${object}.${this.property}`;
   }
 
   static parse(
