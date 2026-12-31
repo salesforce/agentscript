@@ -132,8 +132,7 @@ export function ConditionalCodeView({ data }: ConditionalCodeViewProps) {
     if (!ifStmt) return null;
 
     const cst = (ifStmt as Record<string, unknown>).__cst as
-      | { range?: CstRange }
-      | undefined;
+      { range?: CstRange } | undefined;
     if (!cst?.range) return null;
 
     return extractSource(source, cst.range);

@@ -490,8 +490,7 @@ function getShortPreview(value: unknown): string {
   if (Array.isArray(value)) return `Array(${value.length})`;
   if (isNamedMap(value)) {
     const kind = (value as unknown as Record<string, unknown>).__kind as
-      | string
-      | undefined;
+      string | undefined;
     return kind ? `${kind}(${value.size})` : `Map(${value.size})`;
   }
   if (typeof value === 'object') {

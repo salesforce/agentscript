@@ -1,8 +1,10 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Interface: HighlightCapture
+
+Defined in: [monaco/src/parser-worker.ts:44](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L44)
 
 ## Properties
 
@@ -10,9 +12,7 @@
 
 > **endCol**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:49](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L49)
+Defined in: [monaco/src/parser-worker.ts:49](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L49)
 
 ---
 
@@ -20,9 +20,7 @@
 
 > **endRow**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:48](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L48)
+Defined in: [monaco/src/parser-worker.ts:48](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L48)
 
 ---
 
@@ -30,9 +28,7 @@
 
 > **name**: `string`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:45](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L45)
+Defined in: [monaco/src/parser-worker.ts:45](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L45)
 
 ---
 
@@ -40,9 +36,7 @@
 
 > **startCol**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:47](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L47)
+Defined in: [monaco/src/parser-worker.ts:47](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L47)
 
 ---
 
@@ -50,6 +44,4 @@
 
 > **startRow**: `number`
 
-#### Defined in
-
-[monaco/src/parser-worker.ts:46](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-worker.ts#L46)
+Defined in: [monaco/src/parser-worker.ts:46](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-worker.ts#L46)

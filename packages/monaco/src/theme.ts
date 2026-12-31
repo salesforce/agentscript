@@ -104,8 +104,7 @@ export function buildMonacoRules(
  * Returns an object suitable for package.json configurationDefaults.
  */
 type VscodeRule =
-  | string
-  | { foreground?: string; bold?: boolean; italic?: boolean };
+  string | { foreground?: string; bold?: boolean; italic?: boolean };
 
 export function buildVscodeRules(
   colors: ThemeColors

@@ -22,6 +22,8 @@ import {
 import { addBuilderMethods } from './field-builder.js';
 import { MapEntryChild, emitChildren, attachElementText } from './children.js';
 import { errorBlockFromNode } from './error-recovery.js';
+import { strayStatementDiagnostic } from './cst-diagnostics.js';
+import { statementParsers } from './statements.js';
 import { BlockCore, NamedMap } from './named-map.js';
 import type {
   CollectionBlockFactory,
@@ -96,6 +98,16 @@ export function CollectionBlock<
           const errBlock = errorBlockFromNode(child);
           if (errBlock && lastEntryValue) {
             (lastEntryValue.__children ??= []).push(errBlock);
+          }
+          continue;
+        }
+
+        // A statement belongs to no entry (e.g. a mis-indented `when`): keep and warn.
+        if (child.type in statementParsers) {
+          const errBlock = errorBlockFromNode(child);
+          if (errBlock) {
+            instance.__children.push(errBlock);
+            dc.add(strayStatementDiagnostic(child));
           }
           continue;
         }

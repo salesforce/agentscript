@@ -96,6 +96,47 @@ interface CollectSite {
 }
 
 /**
+ * Maps a variable to the `set` (or declaration) that definitely gave it a
+ * literal value. Every change is recorded in an undo log, so a branch can run
+ * on the shared map and {@link scoped} then puts back the state from before
+ * it. That costs the number of changes the branch made, where copying the
+ * map for each branch would cost the number of variables.
+ */
+class AssignedVars {
+  /** Each change as `[name, value before it]`, oldest first. */
+  private readonly undo: Array<[string, Node | undefined]> = [];
+
+  constructor(private readonly map: Map<string, Node>) {}
+
+  get(name: string): Node | undefined {
+    return this.map.get(name);
+  }
+
+  set(name: string, node: Node): void {
+    this.undo.push([name, this.map.get(name)]);
+    this.map.set(name, node);
+  }
+
+  delete(name: string): void {
+    const prev = this.map.get(name);
+    if (prev === undefined) return;
+    this.undo.push([name, prev]);
+    this.map.delete(name);
+  }
+
+  /** Run `fn`, then undo every change made during it. */
+  scoped<T>(fn: () => T): T {
+    const mark = this.undo.length;
+    const result = fn();
+    for (const [name, prev] of this.undo.splice(mark).reverse()) {
+      if (prev === undefined) this.map.delete(name);
+      else this.map.set(name, prev);
+    }
+    return result;
+  }
+}
+
+/**
  * Walk a statement list in execution order, collecting every `ask for` with
  * the `if` conditions that must hold for it to run, and the literal assignment
  * (if any) that is known to have set its target beforehand. Only an `if` body
@@ -104,18 +145,18 @@ interface CollectSite {
  * still contributes its own condition when recursed into). RunStatement bodies
  * are nested procedures.
  *
- * `assigned` maps a variable to the `set` (or, seeded at the start, the
- * declaration) that definitely gave it a literal value at this point. It is
- * conservative: a nested `if`/`run` body starts from a copy of it, and
- * afterwards every variable the body wrote is forgotten, since the body may or
- * may not have run.
+ * `assigned` holds the variables that definitely have a literal value at this
+ * point (seeded at the start with literal defaults). It is conservative: a
+ * nested `if`/`run` body starts from the state before it, and afterwards
+ * every variable the body wrote is forgotten, since the body may or may not
+ * have run.
  *
  * Returns the names of the variables written (`set` or `ask for`) in `stmts`.
  */
 function walk(
   stmts: unknown,
   conditions: unknown[],
-  assigned: Map<string, Node>,
+  assigned: AssignedVars,
   sites: CollectSite[]
 ): Set<string> {
   const written = new Set<string>();
@@ -154,19 +195,20 @@ function walk(
       }
       case 'IfStatement': {
         // Both branches start from the state before the `if`.
-        const inBody = walk(
-          stmt.body,
-          [...conditions, stmt.condition],
-          new Map(assigned),
-          sites
+        const inBody = assigned.scoped(() =>
+          walk(stmt.body, [...conditions, stmt.condition], assigned, sites)
         );
-        const inElse = walk(stmt.orelse, conditions, new Map(assigned), sites);
+        const inElse = assigned.scoped(() =>
+          walk(stmt.orelse, conditions, assigned, sites)
+        );
         forget(inBody);
         forget(inElse);
         break;
       }
       case 'RunStatement':
-        forget(walk(stmt.body, conditions, new Map(assigned), sites));
+        forget(
+          assigned.scoped(() => walk(stmt.body, conditions, assigned, sites))
+        );
         break;
       default:
         break;
@@ -358,10 +400,12 @@ class AskForPass implements LintPass {
 
     // Every procedure starts with the declared literal defaults already
     // assigned, so a later `set` overrides them like any other assignment.
-    const defaults = literalDefaults(root, typeMap);
+    const assigned = new AssignedVars(literalDefaults(root, typeMap));
     const sites: CollectSite[] = [];
     for (const proc of this.procedures) {
-      walk((proc as Node).statements, [], new Map(defaults), sites);
+      assigned.scoped(() =>
+        walk((proc as Node).statements, [], assigned, sites)
+      );
     }
 
     for (const site of sites) {

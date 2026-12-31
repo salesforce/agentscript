@@ -25,7 +25,7 @@ import { STATE_UPDATE_ACTION } from '../constants.js';
 import { compileExpression } from '../expressions/compile-expression.js';
 import { extractSourcedString } from '../ast-helpers.js';
 import type { Sourceable } from '../sourced.js';
-import { stateVarToParameterDataType } from '../variables/variable-utils.js';
+import { stateVariableInputParameter } from '../variables/variable-utils.js';
 
 /**
  * Compile a @utils.setVariables reasoning action.
@@ -66,7 +66,15 @@ export function compileSetVariables(
       }
     } else if (stmt instanceof SetClause) {
       const varName = extractVariableName(stmt.target, ctx);
-      if (varName) {
+      if (varName && stmt.value instanceof Ellipsis) {
+        // Safety net mirroring the `set-variables-set-ellipsis` lint rule for
+        // callers of raw `compile()`, which skips lint: `...` would otherwise
+        // be assigned as the literal string "...".
+        ctx.error(
+          `'...' can only be used in a 'with' clause. Use 'with ${varName} = ...' instead.`,
+          stmt.__cst?.range
+        );
+      } else if (varName) {
         const compiledValue = compileExpression(stmt.value, ctx, {
           expressionContext: "'set' clause",
         });
@@ -124,23 +132,9 @@ export function compileSetVariables(
   if (hasWithClauses) {
     tool.bound_inputs = {};
     tool.llm_inputs = llmInputs;
-    tool.input_parameters =
-      llmInputs.length > 0
-        ? llmInputs.map(inputName => {
-            // Look up the variable's state type to derive the parameter data_type
-            const stateVar = ctx.stateVariables.find(
-              v => v.developer_name === inputName
-            );
-            const dataType = stateVar
-              ? stateVarToParameterDataType(stateVar.data_type)
-              : ('String' as const);
-            return {
-              developer_name: inputName,
-              label: inputName,
-              data_type: dataType,
-            };
-          })
-        : [];
+    tool.input_parameters = llmInputs.map(inputName =>
+      stateVariableInputParameter(inputName, ctx.stateVariables)
+    );
   }
 
   return tool as Tool;

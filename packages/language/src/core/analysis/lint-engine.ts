@@ -169,8 +169,7 @@ export function defineRule<const TDeps extends Record<string, Dep>>(config: {
       eachStoreKey = dep.key;
       // SAFETY: widening never→unknown is safe; we only call with store-retrieved values
       eachSelector = dep.selector as
-        | ((source: unknown) => unknown[])
-        | undefined;
+        ((source: unknown) => unknown[]) | undefined;
       requires.push(dep.key);
     } else {
       requires.push(dep);
@@ -326,16 +325,7 @@ export class LintEngine {
 
     this.dispatchTargetedHooks(root, sets, failed, systemDiagnostics);
 
-    this.walkNode(
-      root,
-      sets,
-      {},
-      '',
-      undefined,
-      new Set(),
-      failed,
-      systemDiagnostics
-    );
+    this.walkNode(root, sets, failed, systemDiagnostics);
 
     // Phase 3: Finalize (toposorted)
     const finalizePasses = active.filter(p => p.finalize);
@@ -435,111 +425,132 @@ export class LintEngine {
   }
 
   /**
-   * Recursive walk dispatching to all pass visitors.
+   * Walk the AST dispatching to all pass visitors.
    * Also clears lint diagnostics from previous runs.
+   *
+   * Uses an explicit stack instead of recursion so deeply nested ASTs (e.g. an
+   * `if` with thousands of `or` terms) can't overflow the call stack. Hooks
+   * fire in the same order as a recursive walk: `enterNode`, then
+   * `visitExpression`, then the children, then `exitNode`.
    */
   private walkNode(
-    value: unknown,
+    root: unknown,
     sets: PassSets,
-    ctx: ScopeContext,
-    key: string,
-    parent: unknown,
-    visited: Set<unknown>,
     failed: Set<string>,
     systemDiagnostics: Diagnostic[]
   ): void {
-    if (!value || typeof value !== 'object') return;
-    if (visited.has(value)) return;
-    visited.add(value);
+    type Frame =
+      | {
+          exit: false;
+          value: unknown;
+          ctx: ScopeContext;
+          key: string;
+          parent: unknown;
+        }
+      | { exit: true; value: AstNodeLike; key: string; parent: unknown };
 
-    // Arrays (e.g. statements) are not AstNodeLike but may contain AST children.
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        this.walkNode(
-          item,
-          sets,
-          ctx,
-          '',
-          value,
-          visited,
-          failed,
-          systemDiagnostics
-        );
-      }
-      return;
-    }
+    const visited = new Set<unknown>();
+    const stack: Frame[] = [
+      { exit: false, value: root, ctx: {}, key: '', parent: undefined },
+    ];
 
-    if (!isAstNodeLike(value)) return;
+    for (let frame = stack.pop(); frame; frame = stack.pop()) {
+      const { value, key, parent } = frame;
 
-    // Clear lint diagnostics from previous run
-    const diags = value.__diagnostics;
-    if (Array.isArray(diags)) {
-      value.__diagnostics = diags.filter(
-        (d: Diagnostic) => d.source !== this.source
-      );
-    }
-
-    for (const p of sets.enterNode) {
-      if (failed.has(p.id)) continue;
-      try {
-        p.enterNode!(key, value, parent);
-      } catch (error: unknown) {
-        failed.add(p.id);
-        systemDiagnostics.push(
-          this.systemDiagnostic(
-            `Pass '${p.id}' enterNode failed: ${error instanceof Error ? error.message : String(error)}`,
-            'lint-pass-error'
-          )
-        );
-      }
-    }
-
-    dispatchAstChildren(
-      value,
-      ctx,
-      (exprObj, exprCtx) => {
-        for (const p of sets.visitExpression) {
+      if (frame.exit) {
+        for (const p of sets.exitNode) {
           if (failed.has(p.id)) continue;
           try {
-            p.visitExpression!(exprObj, exprCtx);
+            p.exitNode!(key, frame.value, parent);
           } catch (error: unknown) {
             failed.add(p.id);
             systemDiagnostics.push(
               this.systemDiagnostic(
-                `Pass '${p.id}' visitExpression failed: ${error instanceof Error ? error.message : String(error)}`,
+                `Pass '${p.id}' exitNode failed: ${error instanceof Error ? error.message : String(error)}`,
                 'lint-pass-error'
               )
             );
           }
         }
-      },
-      (child, childCtx, childKey, childParent) => {
-        this.walkNode(
-          child,
-          sets,
-          childCtx,
-          childKey,
-          childParent,
-          visited,
-          failed,
-          systemDiagnostics
-        );
+        continue;
       }
-    );
 
-    for (const p of sets.exitNode) {
-      if (failed.has(p.id)) continue;
-      try {
-        p.exitNode!(key, value, parent);
-      } catch (error: unknown) {
-        failed.add(p.id);
-        systemDiagnostics.push(
-          this.systemDiagnostic(
-            `Pass '${p.id}' exitNode failed: ${error instanceof Error ? error.message : String(error)}`,
-            'lint-pass-error'
-          )
+      if (!value || typeof value !== 'object') continue;
+      if (visited.has(value)) continue;
+      visited.add(value);
+
+      // Children are pushed in reverse so they pop in source order.
+      const children: Frame[] = [];
+
+      // Arrays (e.g. statements) are not AstNodeLike but may contain AST children.
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          children.push({
+            exit: false,
+            value: item,
+            ctx: frame.ctx,
+            key: '',
+            parent: value,
+          });
+        }
+      } else if (isAstNodeLike(value)) {
+        // Clear lint diagnostics from previous run
+        const diags = value.__diagnostics;
+        if (Array.isArray(diags)) {
+          value.__diagnostics = diags.filter(
+            (d: Diagnostic) => d.source !== this.source
+          );
+        }
+
+        for (const p of sets.enterNode) {
+          if (failed.has(p.id)) continue;
+          try {
+            p.enterNode!(key, value, parent);
+          } catch (error: unknown) {
+            failed.add(p.id);
+            systemDiagnostics.push(
+              this.systemDiagnostic(
+                `Pass '${p.id}' enterNode failed: ${error instanceof Error ? error.message : String(error)}`,
+                'lint-pass-error'
+              )
+            );
+          }
+        }
+
+        dispatchAstChildren(
+          value,
+          frame.ctx,
+          (exprObj, exprCtx) => {
+            for (const p of sets.visitExpression) {
+              if (failed.has(p.id)) continue;
+              try {
+                p.visitExpression!(exprObj, exprCtx);
+              } catch (error: unknown) {
+                failed.add(p.id);
+                systemDiagnostics.push(
+                  this.systemDiagnostic(
+                    `Pass '${p.id}' visitExpression failed: ${error instanceof Error ? error.message : String(error)}`,
+                    'lint-pass-error'
+                  )
+                );
+              }
+            }
+          },
+          (child, childCtx, childKey, childParent) => {
+            children.push({
+              exit: false,
+              value: child,
+              ctx: childCtx,
+              key: childKey,
+              parent: childParent,
+            });
+          }
         );
+
+        stack.push({ exit: true, value, key, parent });
       }
+
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
 

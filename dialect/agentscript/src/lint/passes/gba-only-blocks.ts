@@ -59,11 +59,30 @@ const GBA_AGENT_TYPE = 'GoalBasedAgent';
 
 const NODE_BLOCK_KEYS = ['subagent', 'start_agent'] as const;
 
+export interface GbaOnlyBlocksOptions {
+  /**
+   * Whether the agent runs in isolation. An isolated agent may use the
+   * orchestrator whatever its agent type, and the dialect's isolation rules
+   * report `actions`, `bundles`, `subagent` and `start_agent`, so this pass
+   * leaves them alone. Defaults to never isolated.
+   */
+  readonly isIsolated?: (root: AstRoot) => boolean;
+  /**
+   * Whether the script may use an orchestrator whatever its agent type.
+   * Defaults to `isIsolated`. A dialect can allow it for a wider case, such as
+   * an isolation block whose mode is missing or wrong, so the author sees the
+   * mode error instead of an agent_type error.
+   */
+  readonly allowsOrchestrator?: (root: AstRoot) => boolean;
+}
+
 class GbaOnlyBlocksPass implements LintPass {
   readonly id = storeKey('gba-only-blocks');
   readonly description =
     'Validates that GBA-exclusive blocks are only used when agent_type is GoalBasedAgent';
   readonly requires = [schemaContextKey];
+
+  constructor(private readonly options: GbaOnlyBlocksOptions = {}) {}
 
   run(store: PassStore, root: AstRoot): void {
     // Skip for plugin dialects: they intentionally allow workflows/actions without a config block.
@@ -71,82 +90,109 @@ class GbaOnlyBlocksPass implements LintPass {
     if (!ctx?.schemaNamespaces.has('config')) return;
 
     const rootFields = root as Record<string, unknown>;
-
-    const configNode = isAstNodeLike(rootFields.config)
-      ? (rootFields.config as AstNodeLike & Record<string, unknown>)
-      : undefined;
-
+    const configNode = fieldsOf(rootFields.config);
     const agentType = getStringValue(configNode?.agent_type);
     const isGba =
       agentType?.trim().toLowerCase() === GBA_AGENT_TYPE.toLowerCase();
+    const isIsolated = this.options.isIsolated?.(root) ?? false;
+    const allowsOrchestrator =
+      this.options.allowsOrchestrator?.(root) ?? isIsolated;
 
     if (isGba) {
       // orchestrator is only valid for GBA — already passed that check.
-      // subagent and start_agent are forbidden inside GBA scripts.
-      for (const block of ['subagent', 'start_agent'] as const) {
-        const value = rootFields[block];
-        if (isNamedMap(value)) {
-          attachDiagnostic(
-            value as unknown as AstNodeLike,
-            lintDiagnostic(
-              rangeOf(value as unknown as AstNodeLike),
-              `'${block}' is not allowed in a GoalBasedAgent script. Use 'orchestrator' as the entry point.`,
-              DiagnosticSeverity.Error,
-              `gba-forbidden-${block}`
-            )
-          );
-        }
-      }
+      // subagent and start_agent are forbidden inside GBA scripts; in an
+      // isolated agent the isolation rules report them.
+      if (!isIsolated) checkGbaForbiddenNodes(rootFields);
       return;
     }
 
-    // Top-level blocks forbidden outside GBA
-    for (const block of [
-      'bundles',
-      'workflows',
-      'trigger',
-      'actions',
-      'orchestrator',
-    ] as const) {
-      const value = rootFields[block];
-      if (isNamedMap(value)) {
-        attachError(value as unknown as AstNodeLike, block);
-      }
-    }
+    checkGbaOnlyBlocks(rootFields, isIsolated, allowsOrchestrator);
+    // The isolation rules report subagent / start_agent nodes in an isolated
+    // agent.
+    if (!isIsolated) checkNodeBundles(rootFields);
+    // context.search, context.salesforce, and context.data_cloud are GBA-only,
+    // isolated or not.
+    checkGbaOnlyContext(fieldsOf(rootFields.context));
+  }
+}
 
-    // Node-level bundles under subagent / start_agent
-    for (const key of NODE_BLOCK_KEYS) {
-      const nodes = rootFields[key];
-      if (!isNamedMap(nodes)) continue;
-      for (const [, rawNode] of nodes) {
-        const node = rawNode as AstNodeLike & Record<string, unknown>;
-        const bundles = node.bundles;
-        if (
-          isAstNodeLike(bundles) &&
-          bundles.__kind === 'Sequence' &&
-          Array.isArray((bundles as unknown as { items: unknown[] }).items) &&
-          (bundles as unknown as { items: unknown[] }).items.length > 0
-        ) {
-          attachError(bundles, 'bundles');
-        }
-      }
-    }
+type Fields = AstNodeLike & Record<string, unknown>;
 
-    // context.search, context.salesforce, and context.data_cloud are GBA-only
-    const contextNode = isAstNodeLike(rootFields.context)
-      ? (rootFields.context as AstNodeLike & Record<string, unknown>)
-      : undefined;
-    if (contextNode) {
-      for (const key of ['search', 'salesforce', 'data_cloud'] as const) {
-        const value = contextNode[key];
-        if (isAstNodeLike(value)) {
-          attachError(value, `context-${key}`);
-        }
+function fieldsOf(value: unknown): Fields | undefined {
+  return isAstNodeLike(value) ? (value as Fields) : undefined;
+}
+
+/** Report subagent and start_agent blocks in a GoalBasedAgent script. */
+function checkGbaForbiddenNodes(rootFields: Record<string, unknown>): void {
+  for (const block of NODE_BLOCK_KEYS) {
+    const value = rootFields[block];
+    if (!isNamedMap(value)) continue;
+    const node = value as unknown as AstNodeLike;
+    attachDiagnostic(
+      node,
+      lintDiagnostic(
+        rangeOf(node),
+        `'${block}' is not allowed in a GoalBasedAgent script. Use 'orchestrator' as the entry point.`,
+        DiagnosticSeverity.Error,
+        `gba-forbidden-${block}`
+      )
+    );
+  }
+}
+
+/**
+ * Report top-level blocks forbidden outside GBA. The isolation rules report
+ * actions and bundles in an isolated agent, which may use the orchestrator.
+ */
+function checkGbaOnlyBlocks(
+  rootFields: Record<string, unknown>,
+  isIsolated: boolean,
+  allowsOrchestrator: boolean
+): void {
+  const gbaOnlyBlocks = [
+    ...(isIsolated ? [] : (['bundles', 'actions'] as const)),
+    'workflows',
+    'trigger',
+    ...(allowsOrchestrator ? [] : (['orchestrator'] as const)),
+  ];
+  for (const block of gbaOnlyBlocks) {
+    const value = rootFields[block];
+    if (isNamedMap(value)) {
+      attachError(value as unknown as AstNodeLike, block);
+    }
+  }
+}
+
+/** Report non-empty node-level bundles under subagent / start_agent. */
+function checkNodeBundles(rootFields: Record<string, unknown>): void {
+  for (const key of NODE_BLOCK_KEYS) {
+    const nodes = rootFields[key];
+    if (!isNamedMap(nodes)) continue;
+    for (const [, node] of nodes) {
+      const bundles = (node as Fields).bundles;
+      if (isNonEmptySequence(bundles)) {
+        attachError(bundles, 'bundles');
       }
     }
   }
 }
 
-export function gbaOnlyBlocksPass(): LintPass {
-  return new GbaOnlyBlocksPass();
+function isNonEmptySequence(value: unknown): value is AstNodeLike {
+  if (!isAstNodeLike(value) || value.__kind !== 'Sequence') return false;
+  const { items } = value as { items?: unknown };
+  return Array.isArray(items) && items.length > 0;
+}
+
+function checkGbaOnlyContext(contextNode: Fields | undefined): void {
+  if (!contextNode) return;
+  for (const key of ['search', 'salesforce', 'data_cloud'] as const) {
+    const value = contextNode[key];
+    if (isAstNodeLike(value)) {
+      attachError(value, `context-${key}`);
+    }
+  }
+}
+
+export function gbaOnlyBlocksPass(options?: GbaOnlyBlocksOptions): LintPass {
+  return new GbaOnlyBlocksPass(options);
 }

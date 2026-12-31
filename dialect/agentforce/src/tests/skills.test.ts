@@ -31,8 +31,7 @@ start_agent main:
     expect(skills).toBeDefined();
 
     const stored = skills.get('myStoredSkill') as
-      | { target?: { value: string } }
-      | undefined;
+      { target?: { value: string } } | undefined;
     expect(stored?.target?.value).toBe('skill://Developer_Name_v2');
 
     const inline = skills.get('myInlineSkill') as

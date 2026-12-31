@@ -169,8 +169,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.DISABLE_GROUNDEDNESS).toBe(true);
   });
 
@@ -186,8 +185,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.reset_to_initial_node).toBe(true);
   });
 
@@ -205,8 +203,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.debug).toBe(true);
     expect(params?.max_tokens).toBe(512);
@@ -227,8 +224,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.DISABLE_GROUNDEDNESS).toBe(true);
     expect(params?.reset_to_initial_node).toBe(true);
@@ -248,8 +244,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     // Should have debug but not agent_name or default_agent_user
     expect(params?.debug).toBe(true);
@@ -270,8 +265,7 @@ start_agent main:
 `;
     const { output } = compile(parseSource(source));
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.custom_flag).toBe(true);
     expect(params?.my_string).toBe('hello');

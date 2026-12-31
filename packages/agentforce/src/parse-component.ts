@@ -136,8 +136,7 @@ export function parseComponent(
 
     const parsed = parseComponentCore(source, kind);
     return (parsed?.component ?? undefined) as
-      | ComponentResultMap[keyof ComponentResultMap]
-      | undefined;
+      ComponentResultMap[keyof ComponentResultMap] | undefined;
   } catch {
     return kind === 'statement' ? [] : undefined;
   }
@@ -234,8 +233,7 @@ function parseExpressionComponent(source: string): Expression | undefined {
 
   // Variables block has __children with declarations
   const children = (variables as Record<string, unknown>).__children as
-    | Array<Record<string, unknown>>
-    | undefined;
+    Array<Record<string, unknown>> | undefined;
   if (!children || children.length === 0) return undefined;
 
   // Find the variable declaration node

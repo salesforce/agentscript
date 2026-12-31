@@ -68,8 +68,7 @@ export function setupServer(connection: Connection, config: LspConfig): void {
     }
 
     const initializationOptions = params.initializationOptions as
-      | { dialect?: string; gates?: Gates }
-      | undefined;
+      { dialect?: string; gates?: Gates } | undefined;
 
     if (initializationOptions?.dialect) {
       config.defaultDialect = initializationOptions.dialect;

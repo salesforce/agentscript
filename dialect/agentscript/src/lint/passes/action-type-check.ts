@@ -25,6 +25,7 @@ import {
   extractOutputRef,
   extractVariableRef,
   inferExpressionType,
+  numberLiteralFitsType,
   resolveGlobalMemberType,
   schemaContextKey,
   DiagnosticSeverity,
@@ -97,7 +98,13 @@ export function actionTypeCheckRule(): LintPass {
           );
           if (!actualType) continue;
 
-          if (!typesCompatible(inputInfo.type, actualType)) {
+          if (
+            !typesCompatible(inputInfo.type, actualType) &&
+            !(
+              actualType === 'number' &&
+              numberLiteralFitsType(inputInfo.type, stmt.value)
+            )
+          ) {
             const cst = stmt.__cst as CstMeta | undefined;
             if (cst) {
               const diag = typeMismatchDiagnostic(

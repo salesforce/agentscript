@@ -98,8 +98,7 @@ export function collectResponseFormatInputs(
   for (const [connectionName, def] of iterateNamedMap(connections)) {
     const formats = new Map<string, NamedMap<ParameterDeclarationNode>>();
     const responseFormats = def.response_formats as
-      | NamedMap<BlockCore>
-      | undefined;
+      NamedMap<BlockCore> | undefined;
     for (const [formatName, format] of iterateNamedMap(responseFormats)) {
       const inputs = format['inputs'];
       if (inputs instanceof NamedMap) {
@@ -154,8 +153,7 @@ function compileResponseFormat(
 
   // Compile structured input schema from TypedMap
   const inputsNode = def['inputs'] as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
   const inputSchema = compileResponseFormatInputSchema(inputsNode, ctx);
 
   const formatDef: ResponseFormat = {
@@ -237,9 +235,11 @@ const TYPE_MAP: Record<string, string> = {
  * Note: Nested fields inside list[object] items correctly use these constraints.
  */
 type NumericSchemaKey = keyof {
-  [K in keyof JsonSchema as JsonSchema[K] extends number | undefined
-    ? K
-    : never]: true;
+  [
+    K in keyof JsonSchema as JsonSchema[K] extends number | undefined
+      ? K
+      : never
+  ]: true;
 };
 
 const FORMAT_INPUT_ITEM_CONSTRAINT_MAP: ReadonlyArray<
@@ -475,8 +475,7 @@ function compileSchemaComponentParameters(
   // Fields are under the type descriptor
   const typeDescProps = getTypeDescriptor(props)?.properties;
   const fields = typeDescProps?.['fields'] as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
 
   for (const [key, decl] of iterateNamedMap(fields)) {
     const paramSchema = compileSchemaComponentParameter(decl, ctx);
@@ -607,14 +606,12 @@ export function getDeclaredFields(
 
   // Direct object type: type: object → fields in typeDescProps
   const direct = typeDescProps['fields'] as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
   if (direct) return direct;
 
   // List of objects: type: list → value.properties.fields
   return getValueDescriptor(typeDesc)?.properties?.['fields'] as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
 }
 
 /**

@@ -239,8 +239,7 @@ export function getVariableOptions(
     const typeName = typeNode?.name ?? '';
 
     const propsNode = entry.properties as
-      | { description?: { value?: string } }
-      | undefined;
+      { description?: { value?: string } } | undefined;
     const description =
       typeof propsNode?.description?.value === 'string'
         ? propsNode.description.value

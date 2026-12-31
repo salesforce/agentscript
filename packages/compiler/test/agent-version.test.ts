@@ -130,8 +130,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.reset_to_initial_node).toBe(true);
   });
@@ -147,8 +146,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params).toBeDefined();
     expect(params?.reset_to_initial_node).toBe(false);
   });
@@ -271,8 +269,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
 
     expect(params).toBeDefined();
     expect(params?.system_messages).toBeDefined();
@@ -289,6 +286,38 @@ start_agent main:
     expect(parsed[1].messageType).toBe('Error');
   });
 
+  it('should serialize welcome parts into additional_parameters', () => {
+    const source = `
+config:
+    agent_name: "TestBot"
+
+system:
+    instructions: "System"
+    messages:
+        welcome: ->
+            if @system_variables.current_connection == "ecv2":
+                | This is ECv2
+            | How can I help?
+        error: "Sorry, something went wrong."
+
+start_agent main:
+    description: "desc"
+    reasoning:
+        instructions: ->
+            | Topic instructions
+`;
+    const { output } = compileSource(source);
+    const params = output.agent_version.additional_parameters as
+      Record<string, unknown> | undefined;
+
+    expect(params?.system_messages).toBe(
+      '[{"messageType": "Welcome", "parts": [' +
+        '{"message": "This is ECv2", "enabled": "system.current_connection == \\"ecv2\\""}, ' +
+        '{"message": "How can I help?"}]}, ' +
+        '{"message": "Sorry, something went wrong.", "messageType": "Error"}]'
+    );
+  });
+
   it('should not include system_messages when no messages block exists', () => {
     const source = `
 config:
@@ -302,8 +331,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
 
     // additional_parameters present (reset_to_initial_node) but no system_messages
     expect(params?.reset_to_initial_node).toBe(true);
@@ -324,8 +352,7 @@ start_agent main:
 `;
     const { output } = compileSource(source);
     const params = output.agent_version.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
 
     expect(params?.reset_to_initial_node).toBe(true);
     expect(params?.system_messages).toBeDefined();
@@ -1092,8 +1119,7 @@ topic troubleshoot:
 
     // Additional parameters
     const params = av.additional_parameters as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     expect(params?.reset_to_initial_node).toBe(true);
     expect(params?.system_messages).toBeDefined();
 

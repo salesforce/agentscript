@@ -120,8 +120,7 @@ export function compileCustomSubagentNode(
   );
 
   const actionsBlock = block.actions as
-    | NamedMap<Record<string, unknown>>
-    | undefined;
+    NamedMap<Record<string, unknown>> | undefined;
 
   // Compile action definitions (catalog)
   const actionDefinitions = compileActionDefinitions(actionsBlock, ctx);
@@ -256,8 +255,7 @@ function compileTools(
 
   for (const [actionName, def] of iterateNamedMap(actions)) {
     const inputs = def['inputs'] as
-      | NamedMap<ParameterDeclarationNode>
-      | undefined;
+      NamedMap<ParameterDeclarationNode> | undefined;
     if (!inputs) continue;
 
     const boundInputs: Record<string, unknown> = {};

@@ -8,12 +8,7 @@
 import type { Statement } from '@agentscript/language';
 import { CollectClause, IfStatement } from '@agentscript/language';
 import type { CompilerContext } from '../compiler-context.js';
-import type {
-  Tool,
-  HandOffAction,
-  StateUpdate,
-  InputParameter,
-} from '../types.js';
+import type { Tool, HandOffAction, StateUpdate } from '../types.js';
 import {
   STATE_UPDATE_ACTION,
   NEXT_TOPIC_VARIABLE,
@@ -21,7 +16,7 @@ import {
   NEXT_TOPIC_EMPTY_CONDITION,
 } from '../constants.js';
 import { resolveAtReference, extractStringValue } from '../ast-helpers.js';
-import { stateVarToParameterDataType } from '../variables/variable-utils.js';
+import { stateVariableInputParameter } from '../variables/variable-utils.js';
 import type { Sourceable } from '../sourced.js';
 
 /**
@@ -84,27 +79,6 @@ export function resolveCollectTarget(
  */
 export function collectInstructionsText(stmt: CollectClause): string {
   return extractStringValue(stmt.instructions) ?? '';
-}
-
-/**
- * The author-written `description:` of a state variable, or undefined when none
- * was authored.
- *
- * `compileStateVariable` defaults a variable's `description` to its `label`
- * (which itself defaults to a normalized developer name), so `.description` is
- * never empty on a compiled StateVariable. To tell an authored description apart
- * from that auto-default we treat a description equal to the label as "not
- * authored" — the reasoner already falls back to the parameter label when no
- * description is supplied, so echoing the label buys nothing.
- */
-function authoredVariableDescription(
-  stateVar: { description?: unknown; label?: unknown } | undefined
-): string | undefined {
-  if (!stateVar || stateVar.description == null) return undefined;
-  const description = String(stateVar.description);
-  const label = stateVar.label == null ? undefined : String(stateVar.label);
-  if (description === '' || description === label) return undefined;
-  return description;
 }
 
 /**
@@ -345,28 +319,9 @@ export function buildCaptureTool(
     description: 'Capture fields as the user provides them.',
     bound_inputs: {},
     llm_inputs: targets,
-    input_parameters: targets.map(inputName => {
-      const stateVar = ctx.stateVariables.find(
-        v => v.developer_name === inputName
-      );
-      const dataType = stateVar
-        ? stateVarToParameterDataType(stateVar.data_type)
-        : ('String' as const);
-      const param: InputParameter = {
-        developer_name: inputName,
-        label: inputName,
-        data_type: dataType,
-      };
-      // Surface the author's variable description to the LLM so the capture
-      // knows what to extract (e.g. "Town or city only." vs the whole address).
-      // The reasoner renders input_parameters[].description into the tool's
-      // function-calling parameter schema. Skip the auto-defaulted description:
-      // a variable with no authored `description:` falls back to its label
-      // (see compileStateVariable), so emitting it would just echo the label.
-      const description = authoredVariableDescription(stateVar);
-      if (description !== undefined) param.description = description;
-      return param;
-    }),
+    input_parameters: targets.map(inputName =>
+      stateVariableInputParameter(inputName, ctx.stateVariables)
+    ),
   };
 
   return tool as Tool;

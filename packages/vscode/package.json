@@ -2,7 +2,7 @@
   "name": "@agentscript/vscode",
   "displayName": "Agent Script",
   "description": "VS Code extension for Agent Script language support",
-  "version": "2.12.0",
+  "version": "2.14.0",
   "private": true,
   "publisher": "Salesforce",
   "license": "Apache-2.0",
@@ -18,21 +18,25 @@
   "main": "./dist/extension.js",
   "icon": "icons/agentforce-dx.png",
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
     "@agentscript/lsp-server": "workspace:*",
     "@types/vscode": "^1.85.0",
-    "esbuild": "^0.25.0",
-    "typescript": "^5.8.3",
-    "@vscode/vsce": "^3.7.1"
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "activationEvents": [],
   "scripts": {
     "build": "node esbuild.mjs",
     "dev": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "prepackage": "node scripts/check-changelog.mjs && pnpm run clean && pnpm run build && node esbuild.mjs --stage",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=json-summary --coverage.reportsDirectory=coverage",
+    "prepackage": "node scripts/check-changelog.mjs && pnpm run clean && pnpm run build && node esbuild.mjs --stage && pnpm run smoke",
+    "smoke": "node scripts/smoke-test.mjs",
     "package": "cd staging && vsce package --no-dependencies -o ../publish/",
     "package:prerelease": "cd staging && vsce package --no-dependencies -o ../publish/ --pre-release",
     "clean": "node scripts/clean.mjs"

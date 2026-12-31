@@ -403,8 +403,7 @@ export class TypedMapParser<T extends TypedDeclarationBase> {
         // Resolve actual type from the TypeDescriptor so downstream consumers
         // (compiler, lint) can read decl.type without checking typeInBlock.
         const typeDescriptor = props.type as
-          | { typeName?: Identifier }
-          | undefined;
+          { typeName?: Identifier } | undefined;
         if (typeDescriptor?.typeName && typeDescriptor.typeName.name) {
           declaration.type = typeDescriptor.typeName;
         }

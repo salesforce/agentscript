@@ -23,6 +23,8 @@ import { compileAccess } from './config/compile-access.js';
 import { compileRuntime } from './config/compile-runtime.js';
 import { compileFileUpload } from './config/compile-file-upload.js';
 import { compileBilling } from './config/compile-billing.js';
+import { compileIsolation } from './config/compile-isolation.js';
+import { compileMcpServers } from './agent-version/compile-mcp-servers.js';
 import { compileAgentVersion } from './agent-version/compile-agent-version.js';
 import { compileContext } from './context/compile-context.js';
 import { agentDslAuthoring, contextConfigurationSchema } from './types.js';
@@ -110,6 +112,12 @@ export function compile(
   // Step 4e: Compile billing block (nested under config; output maps to agent_version)
   const billing = compileBilling(ast.config?.billing, ctx);
 
+  // Step 4f: Compile isolation block (nested under config; output maps to agent_version)
+  const isolation = compileIsolation(ast.config?.isolation);
+
+  // Step 4g: Compile top-level mcp_servers (output maps to agent_version.mcp_servers)
+  const mcpServers = compileMcpServers(ast.mcp_servers);
+
   // Step 5: Extract additional parameters
   const additionalParameters = extractAdditionalParameters(
     ast.config,
@@ -124,6 +132,8 @@ export function compile(
     runtime,
     fileUpload,
     billing,
+    isolation,
+    mcpServers,
     ctx
   );
 

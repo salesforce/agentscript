@@ -89,9 +89,7 @@ export interface GraphNode {
 }
 
 export type EdgeProvenance =
-  | 'trigger'
-  | 'transitionContainer'
-  | 'transitionTarget';
+  'trigger' | 'transitionContainer' | 'transitionTarget';
 
 export interface GraphEdge {
   /** Source node id, e.g. "generator.classifySeverity". */
@@ -282,9 +280,7 @@ function collectSiblingProps(
 
 /** Boolean `FieldMetadata` markers that the graph extractor consults. */
 type GraphFieldMarker =
-  | 'predicateField'
-  | 'outputNameField'
-  | 'displayLabelField';
+  'predicateField' | 'outputNameField' | 'displayLabelField';
 
 /**
  * Find the first primitive sibling on `instance` whose schema field

@@ -288,8 +288,7 @@ class RenderRulesPass implements LintPass {
 
     for (const ra of this.reasoningActions) {
       const statements = ra.statements as
-        | Array<Record<string, unknown>>
-        | undefined;
+        Array<Record<string, unknown>> | undefined;
       if (!statements) continue;
 
       // A bare reasoning action binds to the action of the same name.

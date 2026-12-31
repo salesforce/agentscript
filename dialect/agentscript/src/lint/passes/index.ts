@@ -39,7 +39,8 @@ import {
   collectSetVariablesTargets,
 } from './set-variables-io.js';
 import { setVariablesChainingRule } from './set-variables-chaining.js';
-import { handoffOutputSetRule } from './handoff-output-set.js';
+import { transitionIgnoredStatementsRule } from './transition-ignored-statements.js';
+import { setVariablesSetFormRule } from './set-variables-set-form.js';
 import { instructionTemplateSyntaxPass } from './instruction-template-syntax.js';
 import {
   renderRulesRule,
@@ -78,8 +79,12 @@ export {
 export type {
   ReasoningActionEntry,
   SetVariablesEntry,
+  TransitionEntry,
 } from './reasoning-actions.js';
-export { setVariablesEntriesKey } from './reasoning-actions.js';
+export {
+  setVariablesEntriesKey,
+  transitionEntriesKey,
+} from './reasoning-actions.js';
 export {
   connectionFormatsAnalyzer,
   connectionFormatsIndexKey,
@@ -97,9 +102,13 @@ export {
 } from './function-argument-type-check.js';
 export { variableDefaultTypeCheckRule } from './variable-default-type-check.js';
 export { askForRule } from './ask-for.js';
-export { setVariablesIoRule } from './set-variables-io.js';
+export {
+  setVariablesIoRule,
+  collectSetVariablesTargets,
+} from './set-variables-io.js';
 export { setVariablesChainingRule } from './set-variables-chaining.js';
-export { handoffOutputSetRule } from './handoff-output-set.js';
+export { transitionIgnoredStatementsRule } from './transition-ignored-statements.js';
+export { setVariablesSetFormRule } from './set-variables-set-form.js';
 export {
   renderRulesRule,
   renderRuleScopePass,
@@ -110,6 +119,7 @@ export type { ParsedFormatRef } from './render-rules.js';
 export { instructionTemplateSyntaxPass } from './instruction-template-syntax.js';
 export type { InstructionTemplateSyntaxOptions } from './instruction-template-syntax.js';
 export { gbaOnlyBlocksPass } from './gba-only-blocks.js';
+export type { GbaOnlyBlocksOptions } from './gba-only-blocks.js';
 export {
   systemInstructionsPass,
   validateStatements,
@@ -118,8 +128,8 @@ export { onExitHandoffsPass } from './on-exit-handoffs.js';
 export {
   runTargetPass,
   runUtilsMessage,
-  subagentUnknownActionMessage,
-  reasoningOnlyActionNames,
+  reasoningOnlyActions,
+  type ReasoningOnlyAction,
   RUN_UTILS_CODE,
   SUBAGENT_UNKNOWN_ACTION_CODE,
 } from './run-target.js';
@@ -171,7 +181,8 @@ export function defaultRules(): LintPass[] {
     functionArgumentTypeCheckRule(),
     setVariablesIoRule(),
     setVariablesChainingRule(),
-    handoffOutputSetRule(),
+    transitionIgnoredStatementsRule(),
+    setVariablesSetFormRule(),
     renderRulesRule(),
     renderRuleScopePass(),
     instructionTemplateSyntaxPass(),

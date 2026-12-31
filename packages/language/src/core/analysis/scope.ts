@@ -853,16 +853,18 @@ function findNamedBlockInDescendants(
  *
  * Outer (direct) maps come first so that definitions at the scope level
  * take precedence over nested bindings (e.g., topic.actions before
- * topic.reasoning.actions).
+ * topic.reasoning.actions). Pass `directOnly` to skip the nested bindings.
  */
 export function collectNamespaceMaps(
   container: AstNodeLike,
   namespace: string,
-  result: NamedMap<unknown>[] = []
+  result: NamedMap<unknown>[] = [],
+  directOnly = false
 ): NamedMap<unknown>[] {
   // Outer first: direct child map (definitions)
   const direct = container[namespace];
   if (isNamedMap(direct)) result.push(direct);
+  if (directOnly) return result;
 
   // Inner last: search intermediate non-scoped blocks (bindings)
   for (const [key, val] of Object.entries(container)) {
@@ -913,7 +915,8 @@ export function resolveEntryInScope(
   namespace: string,
   name: string,
   ctx: SchemaContext,
-  scope: ScopeContext | undefined
+  scope: ScopeContext | undefined,
+  directOnly = false
 ): AstNodeLike | null {
   if (!scope) return null;
 
@@ -928,7 +931,7 @@ export function resolveEntryInScope(
     const scopeBlock = findScopeBlock(ast, activeScope, scope, ctx);
     if (!scopeBlock) continue;
 
-    for (const map of collectNamespaceMaps(scopeBlock, key)) {
+    for (const map of collectNamespaceMaps(scopeBlock, key, [], directOnly)) {
       const entry = map.get(name);
       if (isAstNodeLike(entry)) return entry;
     }

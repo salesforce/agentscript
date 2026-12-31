@@ -2022,6 +2022,126 @@ echo done:
       result.diagnostics.some(d => d.code === 'action-binding-undeclared-input')
     ).toBe(true);
   });
+
+  const typedBindingSource = (
+    binding: string,
+    nodeBody = 'reasoning'
+  ) => `# @dialect: AGENTFABRIC=1
+
+config:
+  agent_name: "binding-type"
+
+llm:
+  g:
+    target: "llm://openai"
+    kind: "OpenAI"
+    model: "gpt-4o-mini"
+
+actions:
+  post_message:
+    target: "mcp://conn"
+    kind: "mcp:tool"
+    tool_name: "post_message"
+    inputs:
+      channel: string
+      count: number
+      urgent: boolean
+
+trigger t:
+  kind: "a2a"
+  target: "brokers://binding-type/a2a"
+  on_message: -> transition to ${nodeBody === 'reasoning' ? '@orchestrator.notify' : '@executor.notify'}
+
+${
+  nodeBody === 'reasoning'
+    ? `orchestrator notify:
+  description: "test"
+  llm: @llm.g
+  reasoning:
+    instructions: -> go
+    actions:
+      post: @actions.post_message
+        with channel = ...
+        ${binding}`
+    : `executor notify:
+  do: ->
+    run @actions.post_message
+      ${binding}`
+}
+  on_exit: -> transition to @echo.done
+
+echo done:
+  kind: "a2a:status_update_event"
+  state: "TASK_STATE_COMPLETED"
+  message: "ok"
+`;
+
+  const codes = (source: string) =>
+    parseAndLintSource(source).diagnostics.map(d => d.code);
+
+  it.each([
+    ['with channel = 42', 'number 42', 'string'],
+    ['with count = "5"', 'string "5"', 'number'],
+    ['with urgent = "yes"', 'string "yes"', 'boolean'],
+    ['with channel = True', 'True', 'string'],
+  ])(
+    'reports action-binding-type-mismatch for `%s`',
+    (binding, shown, declared) => {
+      const diag = parseAndLintSource(
+        typedBindingSource(binding)
+      ).diagnostics.find(d => d.code === 'action-binding-type-mismatch');
+      expect(diag?.message).toContain(`bound to ${shown}`);
+      expect(diag?.message).toContain(`declared as ${declared}`);
+    }
+  );
+
+  it.each([
+    'with channel = "eng"',
+    'with count = 5',
+    'with urgent = False',
+    'with count = @variables.n',
+  ])('accepts `%s`', binding => {
+    expect(codes(typedBindingSource(binding))).not.toContain(
+      'action-binding-type-mismatch'
+    );
+  });
+
+  it('reports execute-type-mismatch on executor run bindings', () => {
+    expect(
+      codes(typedBindingSource('with channel = 42', 'executor'))
+    ).toContain('execute-type-mismatch');
+    expect(
+      codes(typedBindingSource('with channel = "eng"', 'executor'))
+    ).not.toContain('execute-type-mismatch');
+  });
+
+  // An A2A action may only declare `message` (and `http_headers`) as inputs.
+  it('checks a declared message input on an a2a:send_message action', () => {
+    const a2aSource = (binding: string, nodeBody?: string) =>
+      typedBindingSource(binding, nodeBody).replace(
+        `target: "mcp://conn"
+    kind: "mcp:tool"
+    tool_name: "post_message"
+    inputs:
+      channel: string
+      count: number
+      urgent: boolean`,
+        `target: "a2a://arm_connection"
+    kind: "a2a:send_message"
+    inputs:
+      message: string`
+      );
+    expect(a2aSource('')).toContain('a2a:send_message');
+    expect(codes(a2aSource('with message = 42'))).toContain(
+      'action-binding-type-mismatch'
+    );
+    expect(codes(a2aSource('with message = True', 'executor'))).toContain(
+      'execute-type-mismatch'
+    );
+    expect(codes(a2aSource('with message = "hi"'))).not.toContain(
+      'action-binding-type-mismatch'
+    );
+  });
 });
 
 describe('unknown-block rules', () => {

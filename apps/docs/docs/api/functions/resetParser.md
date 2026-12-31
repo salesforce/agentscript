@@ -1,10 +1,12 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
-# Function: ~~resetParser()~~
+# ~~Function: resetParser()~~
 
 > **resetParser**(): `void`
+
+Defined in: [monaco/src/parser-api.ts:162](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/parser-api.ts#L162)
 
 Reset the parser (restarts the worker)
 
@@ -15,7 +17,3 @@ Reset the parser (restarts the worker)
 ## Deprecated
 
 The worker automatically restarts on crash
-
-## Defined in
-
-[monaco/src/parser-api.ts:162](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/parser-api.ts#L162)

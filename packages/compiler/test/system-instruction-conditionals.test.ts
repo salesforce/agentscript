@@ -41,8 +41,7 @@ function findNode<T extends CompiledNodeType>(
 
 function stateUpdate(action: Action, name: string): string | undefined {
   return action.state_updates?.find(update => name in update)?.[name] as
-    | string
-    | undefined;
+    string | undefined;
 }
 
 describe('conditional system instructions', () => {

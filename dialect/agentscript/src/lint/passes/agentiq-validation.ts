@@ -250,8 +250,7 @@ class AgentIqValidationPass implements LintPass {
     for (const [, rawTrigger] of value) {
       const trigger = rawTrigger as AstNodeLike;
       const schedule = trigger.schedule as
-        | (AstNodeLike & { value?: unknown })
-        | undefined;
+        (AstNodeLike & { value?: unknown }) | undefined;
       if (schedule && typeof schedule.value === 'string') {
         const cronError = validateCron(schedule.value);
         if (cronError !== null) {

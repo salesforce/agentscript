@@ -40,7 +40,7 @@ export const AFSkillDefinitionBlock = NamedBlock(
     capabilities: ['invocationTarget'],
   }
 ).describe(
-  'A top-level skill definition — an external or inline capability a subagent can reference by name.'
+  'A top-level skill definition — an external or inline capability a subagent can reference by name. Every skill definition is attached to the orchestrator.'
 );
 
 export const AFSkillDefinitionsBlock = NamedCollectionBlock(

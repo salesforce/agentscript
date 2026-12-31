@@ -65,8 +65,7 @@ export function ConditionalEdge({
   const openGraphDrawer = useAppStore(state => state.openGraphDrawer);
 
   const edgeData = data as
-    | (ConditionalEdgeData & Record<string, unknown>)
-    | undefined;
+    (ConditionalEdgeData & Record<string, unknown>) | undefined;
 
   const handleGateClick = () => {
     if (edgeData?.conditionText && edgeData?.sourceTopicName) {

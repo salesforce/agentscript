@@ -13,6 +13,11 @@ import express from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { threadId } from 'worker_threads';
 import { getBuildMetadata } from './build-info.js';
+import {
+  compileCacheConfigFromEnv,
+  compileCacheKey,
+  CompileResultCache,
+} from './compile-cache.js';
 import { mapDiagnosticToError } from './diagnostic-mapper.js';
 // TODO: reenable when test is over
 // import constants from "../server-constants.json" with { type: "json" };
@@ -108,6 +113,10 @@ function log(
   }
 }
 
+// Callers often repeat a byte-identical request within seconds, and a compile
+// is deterministic in its inputs, so responses are cached by a hash of them.
+const compileCache = new CompileResultCache(compileCacheConfigFromEnv());
+
 const app: Express = express();
 
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -202,6 +211,23 @@ app.post('/parseAndCompile', (req: Request, res: Response) => {
         ? gates
         : undefined;
 
+    const cacheKey = compileCacheKey({
+      serverVersion: getBuildMetadata().version,
+      requestVersion: version,
+      gates: resolvedGates,
+      source,
+    });
+    const cached = compileCache.get(cacheKey);
+    if (cached) {
+      log('INFO', 'parseAndCompile.cache_hit', {
+        cache_hit: true,
+        status: cached.status,
+        error_count: cached.errorCount,
+      });
+      res.set('Content-Type', 'application/json').send(cached.body);
+      return;
+    }
+
     const compileStart = Date.now();
     const result = af.compileSource(source, { gates: resolvedGates });
     const compileMs = Date.now() - compileStart;
@@ -215,6 +241,7 @@ app.post('/parseAndCompile', (req: Request, res: Response) => {
     if (hasErrors) {
       log('WARN', 'parseAndCompile.compile_failed', {
         compile_ms: compileMs,
+        cache_hit: false,
         error_count: errors.length,
         diagnostic_count: result.diagnostics.length,
         inline_condition_slots: result.inlineConditionSlots,
@@ -234,18 +261,23 @@ app.post('/parseAndCompile', (req: Request, res: Response) => {
     } else {
       log('INFO', 'parseAndCompile.compile_succeeded', {
         compile_ms: compileMs,
+        cache_hit: false,
         diagnostic_count: result.diagnostics.length,
         inline_condition_slots: result.inlineConditionSlots,
       });
     }
 
-    res.json({
-      status: hasErrors ? 'failure' : 'success',
+    const status = hasErrors ? 'failure' : 'success';
+    // Serialize once, so the cached body is byte-identical to this response.
+    const body = JSON.stringify({
+      status,
       compiledArtifact: hasErrors ? null : result.output,
       errors,
       syntacticMap: { blocks: [] },
       dslVersion: DSL_VERSION,
     });
+    compileCache.set(cacheKey, { body, status, errorCount: errors.length });
+    res.set('Content-Type', 'application/json').send(body);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log('ERROR', 'parseAndCompile.exception', {

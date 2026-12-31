@@ -16,7 +16,7 @@ import {
   TernaryExpression,
   UnaryExpression,
 } from '@agentscript/language';
-import { normalizeId } from '../../../utils.js';
+import { iterateCollection, normalizeId } from '../../../utils.js';
 import { TRANSITION_TARGET_NAMESPACES } from '../../../constants.js';
 
 export const AGENTFABRIC_LINT_SOURCE = 'agentfabric-lint';
@@ -75,6 +75,39 @@ export function attachError(
   code: string
 ): void {
   attachDiagnosticAt(node, message, code, ERROR_SEVERITY);
+}
+
+// Declared input types whose literal is unambiguous. Other types (date, id,
+// currency, object, ...) accept more than one literal form, so they are not checked.
+const LITERAL_KIND_BY_TYPE: Record<string, string> = {
+  string: 'StringLiteral',
+  number: 'NumberLiteral',
+  integer: 'NumberLiteral',
+  long: 'NumberLiteral',
+  boolean: 'BooleanLiteral',
+};
+const CHECKED_LITERAL_KINDS = new Set(Object.values(LITERAL_KIND_BY_TYPE));
+
+/**
+ * Describe a `with <param> = <literal>` whose literal does not match the
+ * input's declared type, or return undefined. Non-literal values
+ * (`...`, `@variables.x`, expressions) are resolved later and not checked.
+ */
+export function withLiteralTypeMismatch(
+  actionDef: Record<string, unknown>,
+  param: string,
+  value: unknown
+): string | undefined {
+  const kind = (value as ExpressionLike | undefined)?.__kind;
+  if (!kind || !CHECKED_LITERAL_KINDS.has(kind)) return undefined;
+  const input = iterateCollection(actionDef.inputs).find(
+    ([name]) => name === param
+  )?.[1];
+  const declared = (input?.type as { name?: string } | undefined)?.name;
+  const expected = declared ? LITERAL_KIND_BY_TYPE[declared] : undefined;
+  if (!expected || expected === kind) return undefined;
+  const shown = (value as { __describe?: () => string }).__describe?.() ?? kind;
+  return `\`with ${param}\` is bound to ${shown}, but the input is declared as ${declared}.`;
 }
 
 export function attachWarning(

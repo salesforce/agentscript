@@ -1,18 +1,20 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Class: WorkerParserManager
 
+Defined in: [monaco/src/worker-parser.ts:59](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L59)
+
 ## Constructors
 
-### new WorkerParserManager()
+### Constructor
 
-> **new WorkerParserManager**(): [`WorkerParserManager`](WorkerParserManager.md)
+> **new WorkerParserManager**(): `WorkerParserManager`
 
 #### Returns
 
-[`WorkerParserManager`](WorkerParserManager.md)
+`WorkerParserManager`
 
 ## Methods
 
@@ -20,15 +22,13 @@
 
 > **clearCrashCache**(): `void`
 
+Defined in: [monaco/src/worker-parser.ts:317](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L317)
+
 Clear the crash cooldown (e.g., to force retry)
 
 #### Returns
 
 `void`
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:317](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L317)
 
 ---
 
@@ -36,19 +36,19 @@ Clear the crash cooldown (e.g., to force retry)
 
 > **getErrors**(`code`): `Promise`\<[`ErrorResult`](../interfaces/ErrorResult.md)\>
 
+Defined in: [monaco/src/worker-parser.ts:484](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L484)
+
 Get parse errors
 
 #### Parameters
 
-• **code**: `string`
+##### code
+
+`string`
 
 #### Returns
 
 `Promise`\<[`ErrorResult`](../interfaces/ErrorResult.md)\>
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:484](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L484)
 
 ---
 
@@ -56,19 +56,19 @@ Get parse errors
 
 > **highlight**(`code`): `Promise`\<[`HighlightResult`](../interfaces/HighlightResult.md)\>
 
+Defined in: [monaco/src/worker-parser.ts:415](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L415)
+
 Get syntax highlighting captures
 
 #### Parameters
 
-• **code**: `string`
+##### code
+
+`string`
 
 #### Returns
 
 `Promise`\<[`HighlightResult`](../interfaces/HighlightResult.md)\>
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:415](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L415)
 
 ---
 
@@ -76,15 +76,13 @@ Get syntax highlighting captures
 
 > **initialize**(): `Promise`\<`void`\>
 
+Defined in: [monaco/src/worker-parser.ts:90](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L90)
+
 Initialize the worker
 
 #### Returns
 
 `Promise`\<`void`\>
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:90](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L90)
 
 ---
 
@@ -92,15 +90,13 @@ Initialize the worker
 
 > **isReady**(): `boolean`
 
+Defined in: [monaco/src/worker-parser.ts:79](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L79)
+
 Check if the worker is initialized
 
 #### Returns
 
 `boolean`
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:79](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L79)
 
 ---
 
@@ -108,20 +104,20 @@ Check if the worker is initialized
 
 > **parse**(`code`): `Promise`\<[`ParseResult`](../interfaces/ParseResult.md)\>
 
+Defined in: [monaco/src/worker-parser.ts:339](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L339)
+
 Parse AgentScript code
 Uses versioning to skip stale requests - no blocking queue
 
 #### Parameters
 
-• **code**: `string`
+##### code
+
+`string`
 
 #### Returns
 
 `Promise`\<[`ParseResult`](../interfaces/ParseResult.md)\>
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:339](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L339)
 
 ---
 
@@ -129,15 +125,13 @@ Uses versioning to skip stale requests - no blocking queue
 
 > **restart**(): `Promise`\<`boolean`\>
 
+Defined in: [monaco/src/worker-parser.ts:233](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L233)
+
 Restart the worker after a crash
 
 #### Returns
 
 `Promise`\<`boolean`\>
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:233](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L233)
 
 ---
 
@@ -145,12 +139,10 @@ Restart the worker after a crash
 
 > **terminate**(): `void`
 
+Defined in: [monaco/src/worker-parser.ts:553](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/worker-parser.ts#L553)
+
 Terminate the worker
 
 #### Returns
 
 `void`
-
-#### Defined in
-
-[monaco/src/worker-parser.ts:553](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/worker-parser.ts#L553)

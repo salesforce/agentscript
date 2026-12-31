@@ -345,13 +345,58 @@ start_agent test:
       { user_email: 'result.user_email' },
     ]);
     expect(setVarTool.bound_inputs).toEqual({});
+    // Each LLM-filled param carries its variable's authored description: the
+    // reasoner renders it into the tool's function-calling parameter schema.
     expect(setVarTool.input_parameters).toEqual([
-      { developer_name: 'user_name', label: 'user_name', data_type: 'String' },
+      {
+        developer_name: 'user_name',
+        label: 'user_name',
+        description: 'User name',
+        data_type: 'String',
+      },
       {
         developer_name: 'user_email',
         label: 'user_email',
+        description: 'User email',
         data_type: 'String',
       },
+    ]);
+  });
+
+  it('should omit the param description when the variable has no authored description', () => {
+    // A variable with no `description:` gets one defaulted to its label at
+    // compile time. Emitting that would only echo the label, which the
+    // reasoner already falls back to.
+    const source = `
+config:
+    agent_name: "TestBot"
+
+variables:
+    user_name: mutable string
+    user_city: mutable string
+        label: "City"
+        description: "City"
+
+start_agent test:
+    description: "Test"
+    reasoning:
+        instructions: ->
+            | test
+        actions:
+            capture_user_info: @utils.setVariables
+                description: "Capture user info"
+                with user_name=...
+                with user_city=...
+`;
+    const { output } = compile(parseSource(source));
+    const node = findNode(output, 'test', 'subagent');
+
+    const setVarTool = (node.tools ?? [])
+      .filter(isActionTool)
+      .find(t => t.name === 'capture_user_info')!;
+    expect(setVarTool.input_parameters).toEqual([
+      { developer_name: 'user_name', label: 'user_name', data_type: 'String' },
+      { developer_name: 'user_city', label: 'user_city', data_type: 'String' },
     ]);
   });
 
@@ -395,6 +440,38 @@ start_agent test:
     expect(setVarTool.llm_inputs).toBeUndefined();
     expect(setVarTool.bound_inputs).toBeUndefined();
     expect(setVarTool.input_parameters).toBeUndefined();
+  });
+
+  it('should error on `set @variables.x = ...` instead of assigning the literal "..."', () => {
+    const source = `
+config:
+    agent_name: "TestBot"
+
+variables:
+    first_name: mutable string = ""
+
+start_agent test:
+    description: "Test"
+    reasoning:
+        instructions: ->
+            | test
+        actions:
+            capture: @utils.setVariables
+                description: "Capture"
+                set @variables.first_name = ...
+`;
+    const { output, diagnostics } = compile(parseSource(source));
+    const errors = diagnostics.filter(
+      d => d.severity === DiagnosticSeverity.Error
+    );
+    expect(errors.map(d => d.message)).toEqual([
+      "'...' can only be used in a 'with' clause. Use 'with first_name = ...' instead.",
+    ]);
+    const node = findNode(output, 'test', 'subagent');
+    const tool = (node.tools ?? [])
+      .filter(isActionTool)
+      .find(t => t.name === 'capture')!;
+    expect(JSON.stringify(tool.state_updates)).not.toContain('...');
   });
 
   it('should compile @utils.setVariables with available when referencing a mutable state variable', () => {

@@ -1,0 +1,36 @@
+# Agent with microvm isolation under config.isolation and two MCP servers.
+# An isolated agent's only node is its orchestrator: it takes the global system
+# instructions before its own and every skill definition.
+config:
+    agent_name: "Isolation_Agent"
+    isolation:
+        mode: "microvm"
+
+system:
+    instructions: ->
+        | You are a helpful assistant.
+
+mcp_servers:
+    weather_server:
+        target: "mcp://Weather"
+        read_timeout_seconds: 30
+        headers:
+            "x-trace": "on"
+            "X-Unset": None
+        params:
+            no_tool_validation: True
+            max_retries: 3
+    inventory_server:
+        target: "mcp://Inventory"
+
+skill_definitions:
+    forecast:
+        target: "skill://Forecast_v1"
+    restock:
+        instructions: "# Restock\nReorder items that run low."
+        description: "Reorders inventory"
+
+orchestrator agent:
+    reasoning:
+        instructions: ->
+            | Respond to the user

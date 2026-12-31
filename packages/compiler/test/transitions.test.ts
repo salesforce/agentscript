@@ -760,3 +760,124 @@ topic other:
     }
   });
 });
+
+describe('@utils.transition ignored state updates', () => {
+  it('does not compile an authored state update on a router transition', () => {
+    const source = `
+config:
+    agent_name: "test"
+
+variables:
+    case_status: mutable string = "new"
+
+start_agent router:
+    description: "router"
+    model_config:
+        model: "model://sfdc_ai__DefaultEinsteinHyperClassifier"
+    reasoning:
+        instructions: ->
+            | Route the request.
+        actions:
+            go_topic: @utils.transition to @topic.destination
+                set @variables.case_status = "ready"
+
+topic destination:
+    description: "destination"
+`;
+    const { output } = compile(parseSource(source));
+
+    const router = findNode(output, 'router', 'router');
+    expect(router.tools).toHaveLength(1);
+    expect(router.tools[0]).toMatchObject({
+      name: 'go_topic',
+      target: 'destination',
+    });
+    expect(router.tools[0]).not.toHaveProperty('state_updates');
+  });
+
+  it('does not compile authored state updates across transition targets', () => {
+    const source = `
+config:
+    agent_name: "test"
+    agent_type: "AgentforceServiceAgent"
+    default_agent_user: "test@example.com"
+
+variables:
+    case_status: mutable string = "new"
+
+start_agent main:
+    description: "main"
+    reasoning:
+        instructions: ->
+            | Route the request.
+        actions:
+            go_topic: @utils.transition to @topic.destination
+                set @variables.case_status = "topic"
+            go_subagent: @utils.transition to @subagent.worker
+                set @variables.case_status = @variables.case_status
+            go_connected: @utils.transition to @connected_subagent.Support_Agent
+                set @variables.case_status = "connect" + "ed"
+                set @variables.case_status = @outputs.result
+
+topic destination:
+    description: "destination"
+
+subagent worker:
+    description: "worker"
+
+connected_subagent Support_Agent:
+    target: "agent://Support_Agent"
+    label: "Support Agent"
+    description: "support"
+`;
+    const { output } = compile(parseSource(source));
+
+    const main = findNode(output, 'main', 'subagent');
+    const transitionTools = main.tools!.filter(
+      tool => tool.target === STATE_UPDATE_ACTION
+    );
+    expect(transitionTools).toHaveLength(3);
+    expect(transitionTools.flatMap(tool => tool.state_updates ?? [])).toEqual([
+      { [NEXT_TOPIC_VARIABLE]: '"destination"' },
+      { [NEXT_TOPIC_VARIABLE]: '"worker"' },
+      { [NEXT_TOPIC_VARIABLE]: '"Support_Agent"' },
+    ]);
+  });
+
+  it('does not compile a run nested under a transition', () => {
+    const source = `
+config:
+    agent_name: "test"
+    agent_type: "AgentforceServiceAgent"
+    default_agent_user: "test@example.com"
+
+start_agent main:
+    description: "main"
+    actions:
+        lookup:
+            description: "lookup"
+            target: "flow://Lookup"
+    reasoning:
+        instructions: ->
+            | Route the request.
+        actions:
+            go_topic: @utils.transition to @topic.destination
+                run @actions.lookup
+
+topic destination:
+    description: "destination"
+`;
+    const { output } = compile(parseSource(source));
+
+    const main = findNode(output, 'main', 'subagent');
+    expect(main.tools).toHaveLength(1);
+    expect(main.tools![0]).toMatchObject({
+      name: 'go_topic',
+      target: STATE_UPDATE_ACTION,
+      state_updates: [{ [NEXT_TOPIC_VARIABLE]: '"destination"' }],
+    });
+    expect(main.tools!.some(tool => tool.target === 'flow://Lookup')).toBe(
+      false
+    );
+  });
+});

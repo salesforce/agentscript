@@ -656,8 +656,7 @@ function compileRun(
   // The runtime passes only `bound_inputs` to a workflow action; it doesn't
   // apply definition defaults the way it does for reasoning tools. Bind them.
   const inputDecls = action.inputs as
-    | NamedMap<ParameterDeclarationNode>
-    | undefined;
+    NamedMap<ParameterDeclarationNode> | undefined;
   for (const [name, decl] of iterateNamedMap(inputDecls)) {
     if (!decl.defaultValue || Object.hasOwn(boundInputs, name)) continue;
     boundInputs[name] = compileExpression(decl.defaultValue, ctx, {

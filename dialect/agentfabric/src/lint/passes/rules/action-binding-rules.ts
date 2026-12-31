@@ -13,7 +13,8 @@
  * top-level `actions` definitions. This module validates that every
  * `with <param>` clause in those bindings references a parameter
  * that is either explicitly declared as an input on the referenced
- * action def or is an implicit parameter (e.g. `message`).
+ * action def or is an implicit parameter (e.g. `message`), and that a
+ * literal bound to a declared input matches the input's declared type.
  */
 
 import {
@@ -27,7 +28,12 @@ import {
   IMPLICIT_WITH_PARAMS,
   listActionDefInputNames,
 } from '../../../utils.js';
-import { attachError, extractStringValue, type AstLike } from './shared.js';
+import {
+  attachError,
+  extractStringValue,
+  withLiteralTypeMismatch,
+  type AstLike,
+} from './shared.js';
 import { Namespace } from '../../../constants.js';
 
 function getActionDefName(
@@ -88,7 +94,21 @@ function validateNodeActionBindings(
     for (const stmt of bodyStmts) {
       if (!(stmt instanceof WithClause)) continue;
       if (stmt.value instanceof Ellipsis) continue;
-      if (declaredInputs.has(stmt.param)) continue;
+      if (declaredInputs.has(stmt.param)) {
+        const mismatch = withLiteralTypeMismatch(
+          actionDef,
+          stmt.param,
+          stmt.value
+        );
+        if (mismatch) {
+          attachError(
+            nodeEntry as AstLike,
+            mismatch,
+            'action-binding-type-mismatch'
+          );
+        }
+        continue;
+      }
       if (IMPLICIT_WITH_PARAMS.has(stmt.param)) continue;
 
       attachError(

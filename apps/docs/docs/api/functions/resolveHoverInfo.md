@@ -1,37 +1,43 @@
-[**AgentScript API**](../index.md) • **Docs**
+[**AgentScript API**](../index.md)
 
 ---
 
 # Function: resolveHoverInfo()
 
-> **resolveHoverInfo**(`root`, `line`, `character`, `schema`): [`HoverInfo`](../type-aliases/HoverInfo.md) \| `null`
+> **resolveHoverInfo**(`root`, `line`, `character`, `schema`): `HoverResult` \| `null`
+
+Defined in: [monaco/src/schema-resolver.ts:63](https://github.com/salesforce/agentscript/blob/main/packages/monaco/src/schema-resolver.ts#L63)
 
 Resolve hover info for a position in the CST.
 
 ## Parameters
 
-• **root**: [`SerializedNode`](../interfaces/SerializedNode.md)
+### root
+
+[`SerializedNode`](../interfaces/SerializedNode.md)
 
 The serialized CST root node
 
-• **line**: `number`
+### line
+
+`number`
 
 0-based line number
 
-• **character**: `number`
+### character
+
+`number`
 
 0-based character offset
 
-• **schema**: `Record`\<`string`, [`SchemaFieldInfo`](../interfaces/SchemaFieldInfo.md)\>
+### schema
+
+`Record`\<`string`, [`SchemaFieldInfo`](../interfaces/SchemaFieldInfo.md)\>
 
 The root schema object
 
 ## Returns
 
-[`HoverInfo`](../type-aliases/HoverInfo.md) \| `null`
+`HoverResult` \| `null`
 
 Hover info with metadata and range, or null
-
-## Defined in
-
-[monaco/src/schema-resolver.ts:63](https://github.com/salesforce/agentscript/blob/1ed0538b7e50cde14c4ea7e79c8bd88eb8288c5e/packages/monaco/src/schema-resolver.ts#L63)

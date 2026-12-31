@@ -124,8 +124,7 @@ function compileSurface(
   const responseActions = includeReasoning
     ? compileResponseActions(
         def.reasoning?.response_actions as
-          | NamedMap<Record<string, unknown>>
-          | undefined,
+          NamedMap<Record<string, unknown>> | undefined,
         responseFormats,
         ctx
       )

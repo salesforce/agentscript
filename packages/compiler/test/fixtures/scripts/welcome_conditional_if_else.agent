@@ -1,0 +1,27 @@
+# Conditional welcome message with if / else
+system:
+    instructions: "You are a support agent for an online store."
+    messages:
+        welcome: ->
+            if @system_variables.current_connection == "ecv2":
+                | Hi {!@variables.customer_name}! How can I help with your order?
+            else:
+                | Hello! How can I help you today?
+        error: "Sorry, something went wrong. Please try again."
+
+config:
+    agent_type: "AgentforceServiceAgent"
+    developer_name: "Welcome_If_Else_Agent"
+    description: "Agent with a welcome message that depends on the connection"
+    default_agent_user: "x@y.com"
+
+variables:
+    customer_name: linked string
+        source: @MessagingEndUser.ContactId
+        description: "The customer's name, sourced from the messaging session"
+
+start_agent main:
+    description: "Help the customer with their request"
+    reasoning:
+        instructions: ->
+            | Help the customer with their request

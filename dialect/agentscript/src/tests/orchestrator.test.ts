@@ -163,6 +163,103 @@ describe('orchestrator block', () => {
     );
   });
 
+  test('lint: name-only orchestrator reasoning actions do not require a target reference', () => {
+    const ast = toAstRoot(
+      parseDocument(
+        [
+          'config:',
+          '    agent_type: "GoalBasedAgent"',
+          'orchestrator agent:',
+          '    actions:',
+          '        lookup_account:',
+          '            description: "Look up an account"',
+          '            target: "flow://LookupAccount"',
+          '    reasoning:',
+          '        instructions: ->',
+          '            | Be helpful.',
+          '        actions:',
+          '            lookup_account:',
+          '                description: "Look up an account"',
+        ].join('\n')
+      )
+    );
+    const { diagnostics } = createLintEngine().run(ast, testSchemaCtx);
+
+    expect(
+      diagnostics.filter(d => d.code === 'missing-action-reference')
+    ).toHaveLength(0);
+  });
+
+  test('lint: warns when an orchestrator transition contains an ignored set', () => {
+    const ast = toAstRoot(
+      parseDocument(
+        [
+          'config:',
+          '    agent_type: "GoalBasedAgent"',
+          'variables:',
+          '    status: mutable string = "new"',
+          'connected_subagent support:',
+          '    target: "agent://Support"',
+          '    description: "Handles support requests."',
+          'orchestrator agent:',
+          '    reasoning:',
+          '        instructions: ->',
+          '            | Be helpful.',
+          '        actions:',
+          '            restart: @utils.transition to @connected_subagent.support',
+          '                set @variables.status = "ready"',
+        ].join('\n')
+      )
+    );
+    const { diagnostics } = createLintEngine().run(ast, testSchemaCtx);
+
+    expect(
+      diagnostics.filter(d => d.code === 'transition-set-ignored')
+    ).toHaveLength(1);
+    expect(
+      diagnostics.filter(d => d.code === 'missing-action-reference')
+    ).toHaveLength(0);
+  });
+
+  test('lint: flags set statements in an orchestrator setVariables action', () => {
+    const ast = toAstRoot(
+      parseDocument(
+        [
+          'config:',
+          '    agent_type: "GoalBasedAgent"',
+          'variables:',
+          '    status: mutable string = "new"',
+          '    note: mutable string = ""',
+          'orchestrator agent:',
+          '    reasoning:',
+          '        instructions: ->',
+          '            | Be helpful.',
+          '        actions:',
+          '            update: @utils.setVariables',
+          '                description: "Update"',
+          '                set @variables.status = ...',
+          '                set @variables.note = "done"',
+        ].join('\n')
+      )
+    );
+    const { diagnostics } = createLintEngine().run(ast, testSchemaCtx);
+
+    expect(
+      diagnostics
+        .filter(d => d.code === 'set-variables-set-ellipsis')
+        .map(d => d.message)
+    ).toEqual([
+      "'...' can only be used in a 'with' clause. Use 'with status = ...' instead.",
+    ]);
+    expect(
+      diagnostics
+        .filter(d => d.code === 'set-variables-prefer-with')
+        .map(d => d.message)
+    ).toEqual([
+      `Prefer 'with note = "done"' over 'set' in @utils.setVariables.`,
+    ]);
+  });
+
   test('lint: subagent is forbidden inside GoalBasedAgent', () => {
     const ast = toAstRoot(
       parseDocument(

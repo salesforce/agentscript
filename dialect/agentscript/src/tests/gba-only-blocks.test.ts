@@ -17,7 +17,9 @@
 import { describe, expect, test } from 'vitest';
 import { parseWithDiagnostics } from './test-utils.js';
 import { AgentScriptSchema } from '../schema.js';
+import { LintEngine } from '@agentscript/language';
 import { createLintEngine } from '../lint/index.js';
+import { gbaOnlyBlocksPass } from '../lint/passes/index.js';
 import { toAstRoot, testSchemaCtx } from './test-utils.js';
 
 function lintSource(source: string) {
@@ -291,5 +293,102 @@ describe('gba-only-blocks lint pass', () => {
       const errs = gbaErrors(source);
       expect(errs.some(d => d.code === 'gba-only-bundles')).toBe(true);
     });
+  });
+});
+
+describe('gba-only-blocks with the isIsolated option', () => {
+  function isolatedErrors(
+    source: string,
+    isolated: boolean,
+    allowsOrchestrator?: boolean
+  ) {
+    const result = parseWithDiagnostics(source, AgentScriptSchema);
+    const ast = toAstRoot(result.value);
+    const engine = new LintEngine({
+      passes: [
+        gbaOnlyBlocksPass({
+          isIsolated: () => isolated,
+          ...(allowsOrchestrator === undefined
+            ? {}
+            : { allowsOrchestrator: () => allowsOrchestrator }),
+        }),
+      ],
+      source: 'test',
+    });
+    return engine
+      .run(ast, testSchemaCtx)
+      .diagnostics.filter(
+        d =>
+          typeof d.code === 'string' &&
+          (d.code.startsWith('gba-only-') ||
+            d.code.startsWith('gba-forbidden-'))
+      )
+      .map(d => d.code);
+  }
+
+  const NON_GBA_BLOCKS = [
+    SERVICE_CONFIG,
+    'orchestrator agent:',
+    '    description: "Agent"',
+    'actions:',
+    '    log:',
+    '        target: "flow://Log"',
+    'bundles:',
+    '    targeting:',
+    '        target: "bundle://targeting"',
+  ].join('\n');
+
+  test('allows orchestrator, and leaves actions and bundles to the isolation rules', () => {
+    expect(isolatedErrors(NON_GBA_BLOCKS, true)).toEqual([]);
+  });
+
+  test('still rejects them when not isolated', () => {
+    expect(isolatedErrors(NON_GBA_BLOCKS, false)).toEqual(
+      expect.arrayContaining([
+        'gba-only-orchestrator',
+        'gba-only-actions',
+        'gba-only-bundles',
+      ])
+    );
+  });
+
+  test('allowsOrchestrator allows only the orchestrator when not isolated', () => {
+    expect(isolatedErrors(NON_GBA_BLOCKS, false, true)).toEqual([
+      'gba-only-actions',
+      'gba-only-bundles',
+    ]);
+  });
+
+  test('keeps workflows and trigger GoalBasedAgent-only', () => {
+    const source = [
+      SERVICE_CONFIG,
+      SUBAGENT,
+      'workflows:',
+      '    lead_gen:',
+      '        agent: @subagent.worker',
+      'trigger:',
+      '    daily:',
+      '        schedule: "0 7 * * *"',
+      '        target: @workflows.lead_gen',
+    ].join('\n');
+    expect(isolatedErrors(source, true)).toEqual(
+      expect.arrayContaining(['gba-only-workflows', 'gba-only-trigger'])
+    );
+  });
+
+  test('leaves GoalBasedAgent subagent and start_agent to the isolation rules', () => {
+    const source = [
+      GBA_CONFIG,
+      SUBAGENT,
+      'start_agent main:',
+      '    description: "Entry"',
+    ].join('\n');
+    expect(isolatedErrors(source, true)).toEqual([]);
+    expect(isolatedErrors(source, false)).toEqual(
+      expect.arrayContaining([
+        'gba-forbidden-subagent',
+        'gba-forbidden-start_agent',
+      ])
+    );
   });
 });

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "2.0",
+  "globalConfiguration": {
+    "developerName": "Welcome_If_Else_Agent",
+    "label": "Welcome If Else Agent",
+    "description": "Agent with a welcome message that depends on the connection",
+    "enableEnhancedEventLogs": false,
+    "agentType": "EinsteinServiceAgent",
+    "contextVariables": [
+      {
+        "developerName": "customer_name",
+        "label": "Customer Name",
+        "description": "The customer's name, sourced from the messaging session",
+        "dataType": "string",
+        "fieldMapping": "MessagingEndUser.ContactId"
+      }
+    ],
+    "defaultAgentUser": "x@y.com"
+  },
+  "agentVersion": {
+    "plannerType": "Atlas__ConcurrentMultiAgentOrchestration",
+    "systemMessages": [
+      {
+        "messageType": "Welcome",
+        "parts": [
+          {
+            "message": "Hi {!$Context.customer_name}! How can I help with your order?",
+            "enabled": "system.current_connection == \"ecv2\""
+          },
+          {
+            "message": "Hello! How can I help you today?",
+            "enabled": "not (system.current_connection == \"ecv2\")"
+          }
+        ]
+      },
+      {
+        "message": "Sorry, something went wrong. Please try again.",
+        "messageType": "Error"
+      }
+    ],
+    "stateVariables": [
+      {
+        "developerName": "AgentScriptInternal_next_topic",
+        "label": "Next Topic",
+        "description": "The next topic to be visited",
+        "dataType": "string",
+        "isList": false,
+        "default": "\"__EMPTY__\"",
+        "visibility": "Internal"
+      },
+      {
+        "developerName": "AgentScriptInternal_agent_instructions",
+        "label": "Agent Instructions",
+        "description": "The agent instructions",
+        "dataType": "string",
+        "isList": false,
+        "default": "''",
+        "visibility": "Internal"
+      }
+    ],
+    "initialNode": "main",
+    "nodes": [
+      {
+        "type": "subagent",
+        "reasoningType": "salesforce.default",
+        "description": "Help the customer with their request",
+        "tools": [],
+        "developerName": "main",
+        "label": "Main",
+        "actionDefinitions": [],
+        "instructions": "You are a support agent for an online store.",
+        "focusPrompt": "{{state.AgentScriptInternal_agent_instructions}}",
+        "beforeReasoningIteration": [
+          {
+            "type": "action",
+            "target": "__state_update_action__",
+            "enabled": "True",
+            "stateUpdates": [
+              {
+                "AgentScriptInternal_agent_instructions": "template::\nHelp the customer with their request"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "surfaces": [],
+    "modalityParameters": {},
+    "additionalParameters": {
+      "reset_to_initial_node": true,
+      "system_messages": "[{\"messageType\": \"Welcome\", \"parts\": [{\"message\": \"Hi {!$Context.customer_name}! How can I help with your order?\", \"enabled\": \"system.current_connection == \\\"ecv2\\\"\"}, {\"message\": \"Hello! How can I help you today?\", \"enabled\": \"not (system.current_connection == \\\"ecv2\\\")\"}]}, {\"message\": \"Sorry, something went wrong. Please try again.\", \"messageType\": \"Error\"}]"
+    }
+  }
+}

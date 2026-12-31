@@ -21,6 +21,36 @@ describe('DIAGNOSTIC_CODES', () => {
 
     expect(mapKeys).toEqual(passIds);
   });
+
+  it('serializes the ignored transition set warning', () => {
+    expect(DIAGNOSTIC_CODES['transition-ignored-statements']).toEqual([
+      {
+        code: 'transition-set-ignored',
+        severity: 'warning',
+        description:
+          'A `set` under `@utils.transition` is not supported and will not be applied.',
+      },
+      {
+        code: 'handoff-set-reads-outputs',
+        severity: 'error',
+        description:
+          "A set that reads @outputs on a hand-off is not applied. Move it to the connected agent's after_response.",
+      },
+      {
+        code: 'transition-statement-ignored',
+        severity: 'warning',
+        description:
+          'A statement under `@utils.transition` is not supported and will not be applied.',
+      },
+    ]);
+
+    const rule = buildSerializedSchema().lintRules.find(
+      candidate => candidate.id === 'transition-ignored-statements'
+    );
+    expect(rule?.diagnosticCodes).toEqual(
+      DIAGNOSTIC_CODES['transition-ignored-statements']
+    );
+  });
 });
 
 describe('buildSerializedSchema', () => {

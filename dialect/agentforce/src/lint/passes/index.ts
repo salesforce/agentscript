@@ -12,6 +12,8 @@ import {
 } from '@agentscript/language';
 import {
   defaultRules as agentscriptRules,
+  collectSetVariablesTargets,
+  gbaOnlyBlocksPass,
   instructionTemplateSyntaxPass,
 } from '@agentscript/agentscript-dialect';
 
@@ -84,12 +86,14 @@ export {
   voiceVersionMixingRule,
   voicePronunciationsRule,
 } from './voice-language-validation.js';
+export { voiceSmartFormatRule } from './voice-model-parameters.js';
 export { emptyBlockRule } from './empty-block.js';
 export { recommendedPromptsValidationRule } from './recommended-prompts-validation.js';
 export { workflowBetaNoticeRule } from './workflow-beta-notice.js';
 export { workflowSelfTransitionRule } from './workflow-self-transition.js';
 export { liveExperimentalRule } from './live-experimental.js';
 export { processorsDefaultParamsRule } from './processors-default-params.js';
+export { isolationRule, isIsolated, hasIsolationConfig } from './isolation.js';
 
 import { actionTargetSchemeRule } from './action-target.js';
 import { executionModeRule } from './execution-mode.js';
@@ -122,12 +126,14 @@ import {
   voiceVersionMixingRule,
   voicePronunciationsRule,
 } from './voice-language-validation.js';
+import { voiceSmartFormatRule } from './voice-model-parameters.js';
 import { emptyBlockRule } from './empty-block.js';
 import { recommendedPromptsValidationRule } from './recommended-prompts-validation.js';
 import { workflowBetaNoticeRule } from './workflow-beta-notice.js';
 import { workflowSelfTransitionRule } from './workflow-self-transition.js';
 import { liveExperimentalRule } from './live-experimental.js';
 import { processorsDefaultParamsRule } from './processors-default-params.js';
+import { isolationRule, isIsolated, hasIsolationConfig } from './isolation.js';
 
 /** All Agentforce lint rules — extends AgentScript rules with security checks. */
 export function defaultRules(): LintPass[] {
@@ -135,6 +141,8 @@ export function defaultRules(): LintPass[] {
     switch (rule.id) {
       case 'unused-variable':
         return unusedVariablePass({
+          collectExternallyUsedVariables: store =>
+            collectSetVariablesTargets(store),
           overrideMessageForVariable: (name, decl) => {
             const expectedSource = REQUIRED_PLATFORM_VARIABLE_SOURCES.get(name);
             if (!expectedSource) return undefined;
@@ -145,6 +153,11 @@ export function defaultRules(): LintPass[] {
       case 'instruction-template-syntax':
         return instructionTemplateSyntaxPass({
           instructionFields: ['additional_system_instructions'],
+        });
+      case 'gba-only-blocks':
+        return gbaOnlyBlocksPass({
+          isIsolated,
+          allowsOrchestrator: hasIsolationConfig,
         });
       default:
         return rule;
@@ -177,11 +190,13 @@ export function defaultRules(): LintPass[] {
     voiceLanguageValidationRule(),
     voiceVersionMixingRule(),
     voicePronunciationsRule(),
+    voiceSmartFormatRule(),
     emptyBlockRule(),
     recommendedPromptsValidationRule(),
     workflowBetaNoticeRule(),
     workflowSelfTransitionRule(),
     liveExperimentalRule(),
     processorsDefaultParamsRule(),
+    isolationRule(),
   ];
 }

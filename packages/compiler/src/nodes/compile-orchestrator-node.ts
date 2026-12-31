@@ -7,6 +7,7 @@
 
 import type { CompilerContext } from '../compiler-context.js';
 import type {
+  NodeSkillReference,
   OrchestratorNode,
   Tool,
   SupervisionTool,
@@ -25,6 +26,20 @@ import type { ParsedTopicLike } from '../parsed-types.js';
 type RawBlock = Record<string, any>;
 
 /**
+ * What an orchestrator takes on when `config.isolation` is set and it's the
+ * agent's only node.
+ */
+export interface IsolatedOrchestratorOptions {
+  /**
+   * Compiled global `system.instructions`, added before its own instructions.
+   * Unset for a GoalBasedAgent.
+   */
+  systemInstructions?: string;
+  /** A reference to every skill definition. */
+  skills: NodeSkillReference[];
+}
+
+/**
  * Compile an orchestrator block into an OrchestratorNode.
  *
  * Maps:
@@ -38,12 +53,18 @@ type RawBlock = Record<string, any>;
  *   `mergeModelConfigurations` layers it over `globalModelConfig`. Emitted
  *   ONLY when a config actually resolves — no key is written when both the
  *   block-level and agent-wide model_config are absent (no-regression).
+ *
+ * When `config.isolation` is set (`isolated`), every skill definition is
+ * attached as `skills`, and the global system instructions, when given, come
+ * before `reasoning.instructions`, separated by a blank line. The caller leaves
+ * them out for a GoalBasedAgent.
  */
 export function compileOrchestratorNode(
   name: string,
   block: RawBlock,
   globalModelConfig: ModelConfiguration | undefined,
-  ctx: CompilerContext
+  ctx: CompilerContext,
+  isolated?: IsolatedOrchestratorOptions
 ): Sourceable<OrchestratorNode> {
   // Compile top-level action definitions
   const actionDefinitions = compileActionDefinitions(block.actions, ctx);
@@ -59,38 +80,11 @@ export function compileOrchestratorNode(
     blockModelConfig
   );
 
-  // Compile reasoning block
-  const reasoning = block.reasoning as RawBlock | null | undefined;
-
-  let instructions: string | undefined;
-  let tools: Array<Tool | SupervisionTool> = [];
-
-  if (reasoning) {
-    const result = compileReasoningActions(
-      reasoning,
-      {
-        nodeType: 'orchestrator',
-        topicName: name,
-        topicDescriptions: {},
-      },
-      ctx
-    );
-
-    if (result.isProcedural) {
-      ctx.error(
-        'Procedural statements (run, set, if, transition) are not supported in orchestrator reasoning.instructions. ' +
-          'Use reasoning.actions to define tools the LLM can invoke.',
-        (reasoning.instructions as { __cst?: { range?: unknown } })?.__cst
-          ?.range as Parameters<typeof ctx.error>[1]
-      );
-    } else {
-      if (result.instructionTemplate) {
-        instructions = result.instructionTemplate;
-      }
-    }
-
-    tools = result.tools as Array<Tool | SupervisionTool>;
-  }
+  const { instructions: ownInstructions, tools } = compileOrchestratorReasoning(
+    name,
+    block.reasoning as RawBlock | null | undefined,
+    ctx
+  );
 
   const node: Sourceable<OrchestratorNode> = {
     type: 'orchestrator',
@@ -101,8 +95,16 @@ export function compileOrchestratorNode(
     node.action_definitions = actionDefinitions;
   }
 
+  const instructions = joinInstructions(
+    isolated?.systemInstructions,
+    ownInstructions
+  );
   if (instructions !== undefined) {
     node.instructions = instructions;
+  }
+
+  if (isolated && isolated.skills.length > 0) {
+    node.skills = isolated.skills;
   }
 
   if (tools.length > 0) {
@@ -114,4 +116,55 @@ export function compileOrchestratorNode(
   }
 
   return node;
+}
+
+/**
+ * Compile `reasoning.instructions` and `reasoning.actions`. Procedural
+ * instructions are reported and left out.
+ */
+function compileOrchestratorReasoning(
+  name: string,
+  reasoning: RawBlock | null | undefined,
+  ctx: CompilerContext
+): { instructions?: string; tools: Array<Tool | SupervisionTool> } {
+  if (!reasoning) return { tools: [] };
+
+  const result = compileReasoningActions(
+    reasoning,
+    {
+      nodeType: 'orchestrator',
+      topicName: name,
+      topicDescriptions: {},
+    },
+    ctx
+  );
+  const tools = result.tools as Array<Tool | SupervisionTool>;
+
+  if (result.isProcedural) {
+    ctx.error(
+      'Procedural statements (run, set, if, transition) are not supported in orchestrator reasoning.instructions. ' +
+        'Use reasoning.actions to define tools the LLM can invoke.',
+      (reasoning.instructions as { __cst?: { range?: unknown } })?.__cst
+        ?.range as Parameters<typeof ctx.error>[1]
+    );
+    return { tools };
+  }
+  // An empty template means no instructions.
+  if (!result.instructionTemplate) return { tools };
+
+  return { instructions: result.instructionTemplate, tools };
+}
+
+/**
+ * Put the global system instructions, when given, before the orchestrator's
+ * own instructions, separated by a blank line.
+ */
+function joinInstructions(
+  systemInstructions: string | undefined,
+  instructions: string | undefined
+): string | undefined {
+  if (!systemInstructions) return instructions;
+  return instructions
+    ? `${systemInstructions}\n\n${instructions}`
+    : systemInstructions;
 }

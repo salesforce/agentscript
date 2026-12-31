@@ -508,3 +508,163 @@ workflow returns:
     expect(applyEdits(source, edits)).toBe(agent(fixed));
   });
 });
+
+describe('run on a reasoning action quick fix', () => {
+  const agent = (before: string, tool: string) => `config:
+    agent_name: "Test"
+    agent_type: "AgentforceServiceAgent"
+    default_agent_user: "tester@example.com"
+
+system:
+    instructions: "System instructions"
+
+variables:
+    flag: mutable boolean = False
+    other: mutable string = ""
+
+start_agent main:
+    description: "Main"
+${before}
+    reasoning:
+        instructions: ->
+            | Help.
+        actions:
+${tool}
+`;
+  const hook = '    before_reasoning:\n        run @actions.go';
+  const escalate =
+    '            go: @utils.escalate\n                description: "Escalate."';
+  const setTwo =
+    '            go: @utils.setVariables\n                description: "d"\n                with flag = True\n                with other = "x"';
+
+  function fix(source: string) {
+    const state = createState(source);
+    const diags = state.diagnostics.filter(
+      d => d.code === 'subagent-unknown-action'
+    );
+    const range = {
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 0 },
+    };
+    return provideCodeActions(state, range, diags);
+  }
+
+  test('replaces the run with the equivalent statement', () => {
+    const source = agent(hook, escalate);
+    const actions = fix(source);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].title).toBe("Replace with 'escalate'");
+    const edits = Object.values(actions[0].edit!.changes!)[0];
+    expect(applyEdits(source, edits)).toBe(
+      agent('    before_reasoning: ->\n        escalate', escalate)
+    );
+  });
+
+  test('replaces the run with one statement per line', () => {
+    const source = agent(hook, setTwo);
+    const actions = fix(source);
+    expect(actions).toHaveLength(1);
+    const edits = Object.values(actions[0].edit!.changes!)[0];
+    expect(applyEdits(source, edits)).toBe(
+      agent(
+        '    before_reasoning:\n        set @variables.flag = True\n        set @variables.other = "x"',
+        setTwo
+      )
+    );
+  });
+
+  test("keeps the tool's set lines in order", () => {
+    const mixed =
+      '            go: @utils.setVariables\n                description: "d"\n                set @variables.other = "x"\n                with flag = True';
+    const source = agent(hook, mixed);
+    const edits = Object.values(fix(source)[0].edit!.changes!)[0];
+    expect(applyEdits(source, edits)).toBe(
+      agent(
+        '    before_reasoning:\n        set @variables.other = "x"\n        set @variables.flag = True',
+        mixed
+      )
+    );
+  });
+
+  test('offers nothing for an action alias with clauses', () => {
+    const actions =
+      '    actions:\n        Lookup:\n            description: "Look up"\n            target: "flow://Lookup"';
+    const alias =
+      '            go: @actions.Lookup\n                description: "d"\n                set @variables.flag = True';
+    expect(fix(agent(`${actions}\n${hook}`, alias))).toEqual([]);
+  });
+
+  test('offers nothing when the run has a nested body', () => {
+    const source = agent(`${hook}\n            with a = 1`, escalate);
+    expect(fix(source)).toEqual([]);
+  });
+
+  test('offers nothing when the tool has an LLM-filled input', () => {
+    const llm =
+      '            go: @utils.setVariables\n                description: "d"\n                with flag = ...';
+    expect(fix(agent(hook, llm))).toEqual([]);
+  });
+});
+
+describe('set-variables set-form quick-fix', () => {
+  function setVariablesAgent(statement: string): string {
+    return `config:
+    developer_name: "t"
+    agent_description: "d"
+variables:
+    first_name: mutable string = ""
+    count: mutable number = 0
+start_agent main:
+    description: "Main"
+    reasoning:
+        instructions: ->
+            | Do it
+        actions:
+            update: @utils.setVariables
+                description: "Update"
+${statement}
+`;
+  }
+
+  function getSetFormActions(source: string) {
+    const state = createState(source);
+    const diags = state.diagnostics.filter(
+      d =>
+        d.code === 'set-variables-set-ellipsis' ||
+        d.code === 'set-variables-prefer-with'
+    );
+    const range = {
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 0 },
+    };
+    return { diags, actions: provideCodeActions(state, range, diags) };
+  }
+
+  test.each([
+    [
+      'set @variables.first_name = ...',
+      'with first_name = ...',
+      'set-variables-set-ellipsis',
+    ],
+    [
+      'set @variables.count = @variables.count + 1',
+      'with count = @variables.count + 1',
+      'set-variables-prefer-with',
+    ],
+    [
+      'set @variables.first_name = "Ada"',
+      'with first_name = "Ada"',
+      'set-variables-prefer-with',
+    ],
+  ])('rewrites %s', (setStmt, withStmt, code) => {
+    const source = setVariablesAgent(`                ${setStmt}`);
+    const { diags, actions } = getSetFormActions(source);
+    expect(diags.map(d => d.code)).toEqual([code]);
+    expect(actions).toHaveLength(1);
+    expect(actions[0].title).toBe(`Replace with '${withStmt}'`);
+    const edits = Object.values(actions[0].edit!.changes!)[0];
+    expect(applyEdits(source, edits)).toBe(
+      setVariablesAgent(`                ${withStmt}`)
+    );
+  });
+});

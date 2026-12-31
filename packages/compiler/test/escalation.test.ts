@@ -17,7 +17,6 @@ import {
   RUN_UTILS_CODE,
   SUBAGENT_UNKNOWN_ACTION_CODE,
   runUtilsMessage,
-  subagentUnknownActionMessage,
 } from '@agentscript/agentscript-dialect';
 import { compile } from '../src/compile.js';
 import { parseSource, findNode } from './test-utils.js';
@@ -288,7 +287,7 @@ start_agent main:
       );
       expect(errors).toHaveLength(1);
       expect(errors[0].message).toBe(
-        subagentUnknownActionMessage('escalate_to_human')
+        "'run' target 'escalate_to_human' is not an action defined in this subagent's 'actions'. Use 'escalate' instead (inside a procedure '->' block)."
       );
 
       const node = findNode(output, 'main', 'subagent');
@@ -330,6 +329,51 @@ subagent other:
       diagnostics.filter(d => d.code === SUBAGENT_UNKNOWN_ACTION_CODE)
     ).toHaveLength(1);
   });
+
+  it.each([
+    ['with flag = False', "Use 'set @variables.flag = False' instead."],
+    [
+      'with flag = ...',
+      "It is a tool whose input 'flag' is filled by the LLM, so it has no deterministic equivalent.",
+    ],
+  ])(
+    'suggests the replacement for a setVariables tool (%s)',
+    (clause, tail) => {
+      const { diagnostics } = compile(
+        parseSource(`
+config:
+    agent_name: "TestAgent"
+    agent_type: "AgentforceServiceAgent"
+    default_agent_user: "tester@example.com"
+
+system:
+    instructions: "System instructions"
+
+variables:
+    flag: mutable boolean = False
+
+start_agent main:
+    description: "Route user"
+    before_reasoning:
+        run @actions.set_flag
+    reasoning:
+        instructions: ->
+            | Route user
+        actions:
+            set_flag: @utils.setVariables
+                description: "d"
+                ${clause}
+`)
+      );
+      expect(
+        diagnostics
+          .filter(d => d.code === SUBAGENT_UNKNOWN_ACTION_CODE)
+          .map(d => d.message)
+      ).toEqual([
+        `'run' target 'set_flag' is not an action defined in this subagent's 'actions'. ${tail}`,
+      ]);
+    }
+  );
 
   it('rejects run on a reasoning key nested in a reasoning action', () => {
     const { output, diagnostics } = compile(

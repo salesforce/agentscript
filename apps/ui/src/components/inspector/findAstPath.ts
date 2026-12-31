@@ -118,8 +118,7 @@ export function findAstPathAtPosition(
       comments.forEach((c, i) => {
         if (c && typeof c === 'object') {
           const commentRange = (c as Record<string, unknown>).range as
-            | Range
-            | undefined;
+            Range | undefined;
           if (
             commentRange &&
             isPositionInRange({ line, character }, commentRange)

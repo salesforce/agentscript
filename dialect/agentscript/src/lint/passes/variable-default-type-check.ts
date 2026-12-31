@@ -121,8 +121,7 @@ class VariableDefaultTypeCheckPass implements LintPass {
       if (typesCompatible(declared, actualType)) continue;
 
       const cst = (defaultValue as Record<string, unknown>).__cst as
-        | CstMeta
-        | undefined;
+        CstMeta | undefined;
       if (!cst) continue;
 
       const diag = typeMismatchDiagnostic(

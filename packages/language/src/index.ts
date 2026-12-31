@@ -310,6 +310,7 @@ export {
   getFieldCompletions,
   getValueCompletions,
   getWithCompletions,
+  isInWithClause,
   getWhenRenderCompletions,
   getShowAndReturnCompletions,
   getResponseFormatCompletions,
@@ -424,6 +425,8 @@ export {
 
 export {
   inferExpressionType,
+  isWholeNumberLiteral,
+  numberLiteralFitsType,
   inferredTypeLabel,
 } from './lint/expression-type.js';
 export type {

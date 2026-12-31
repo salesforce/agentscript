@@ -8,6 +8,30 @@
 import { describe, it, expect } from 'vitest';
 import { parseAndLintSource } from './test-utils.js';
 
+/** Salesforce Models API names for Claude 4.7+ on Bedrock (Salesforce LLM proxy). */
+const SFDC_AI_SUPPORTED = [
+  'sfdc_ai__DefaultBedrockAnthropicClaude47Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude48Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude5Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude55Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude5Sonnet',
+  'sfdc_ai__DefaultBedrockAnthropicClaude55Sonnet',
+  'sfdc_ai__DefaultBedrockAnthropicClaude55Haiku',
+];
+
+/** Pre-4.7 Claude names and malformed `sfdc_ai__` names. */
+const SFDC_AI_REJECTED = [
+  'sfdc_ai__DefaultBedrockAnthropicClaude45Haiku',
+  'sfdc_ai__DefaultBedrockAnthropicClaude45Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude46Opus',
+  'sfdc_ai__DefaultBedrockAnthropicClaude45Sonnet',
+  'sfdc_ai__DefaultBedrockAnthropicClaude46Sonnet',
+  'sfdc_ai__DefaultGPT4OmniMini',
+  'sfdc_ai__DefaultBedrockAnthropicClaude5sonnet',
+  'sfdc_ai__',
+  'sfdc_ai__Claude-5',
+];
+
 /** Build a minimal `.agent` source with a single Anthropic-family llm entry. */
 function llmSource(body: string): string {
   return `
@@ -74,22 +98,25 @@ describe('Anthropic / BedrockAnthropic LLM rules', () => {
     expect(found).not.toContain('unknown-field');
   });
 
-  it.each(['claude-opus-4-7', 'claude-opus-4-8', 'claude-newfamily-6-1'])(
-    'accepts %s on Anthropic',
-    model => {
-      const source = llmSource(`    target: "llm://claude-connection"
+  it.each([
+    'claude-opus-4-7',
+    'claude-opus-4-8',
+    'claude-newfamily-6-1',
+    ...SFDC_AI_SUPPORTED,
+  ])('accepts %s on Anthropic', model => {
+    const source = llmSource(`    target: "llm://claude-connection"
     kind: "Anthropic"
     model: "${model}"
     max_tokens: 1024`);
-      expect(hasCode(source, 'constraint-pattern')).toBe(false);
-    }
-  );
+    expect(hasCode(source, 'constraint-pattern')).toBe(false);
+  });
 
   it.each([
     'claude-opus-4-6',
     'claude-sonnet-4-5',
     'claude-haiku-4-5-20251001',
     'claude-sonnet-5-20260101',
+    ...SFDC_AI_REJECTED,
   ])('rejects %s on Anthropic', model => {
     const source = llmSource(`    target: "llm://claude-connection"
     kind: "Anthropic"
@@ -121,12 +148,23 @@ describe('Anthropic / BedrockAnthropic LLM rules', () => {
     expect(hasCode(source, 'llm-max-tokens-not-integer')).toBe(true);
   });
 
-  it.each(['0', '-1'])('rejects max_tokens %s', value => {
+  it('rejects max_tokens 0', () => {
     const source = llmSource(`    target: "llm://claude-connection"
     kind: "Anthropic"
     model: "claude-sonnet-5"
-    max_tokens: ${value}`);
+    max_tokens: 0`);
     expect(hasCode(source, 'constraint-minimum')).toBe(true);
+  });
+
+  it('rejects a negative max_tokens as a type-mismatch only', () => {
+    // `-1` is a unary expression, not a number literal, so no constraint is
+    // checked against the parse placeholder.
+    const source = llmSource(`    target: "llm://claude-connection"
+    kind: "Anthropic"
+    model: "claude-sonnet-5"
+    max_tokens: -1`);
+    expect(hasCode(source, 'type-mismatch')).toBe(true);
+    expect(hasCode(source, 'constraint-minimum')).toBe(false);
   });
 
   it('rejects max_output_tokens (Claude kinds use max_tokens)', () => {
@@ -319,6 +357,7 @@ ${extra}`);
       'global.anthropic.claude-sonnet-5',
       'global.anthropic.claude-opus-4-7',
       'us.anthropic.claude-newfamily-6-1',
+      ...SFDC_AI_SUPPORTED,
     ])('accepts %s', model => {
       const source = bedrock('    max_tokens: 1024', model);
       expect(hasCode(source, 'constraint-pattern')).toBe(false);
@@ -329,6 +368,7 @@ ${extra}`);
       'us.anthropic.claude-opus-4-6',
       'us.anthropic.claude-haiku-4-5-20251001-v1:0',
       'us.anthropic.claude-sonnet-5-v1:0',
+      ...SFDC_AI_REJECTED,
     ])('rejects %s', model => {
       const source = bedrock('    max_tokens: 1024', model);
       expect(hasCode(source, 'constraint-pattern')).toBe(true);

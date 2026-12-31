@@ -11,6 +11,7 @@ import type { ScopeContext } from './scope.js';
 import type { LintPass, PassStore } from './lint-engine.js';
 import { walkDefinitionKeys } from './references.js';
 import { recurseAstChildren } from './ast-walkers.js';
+import { isExpressionKind } from '../expressions.js';
 import {
   positionIndexKey,
   type ExpressionEntry,
@@ -65,6 +66,11 @@ function walkScopeEntries(
   if (!value || typeof value !== 'object') return;
   if (visited.has(value)) return;
   visited.add(value);
+  // Scope blocks never live inside expressions. Skipping expressions also
+  // keeps this recursion shallow on long `a or b or c ...` chains.
+  if (isAstNodeLike(value) && value.__kind && isExpressionKind(value.__kind)) {
+    return;
+  }
 
   if (isNamedMap(value)) {
     for (const [name, entry] of value) {

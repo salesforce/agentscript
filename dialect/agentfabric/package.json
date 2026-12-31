@@ -1,6 +1,6 @@
 {
   "name": "@agentscript/agentfabric-dialect",
-  "version": "1.7.2",
+  "version": "1.7.18",
   "description": "AgentFabric dialect — schema, lint rules, graph extractor, and dialect config",
   "type": "module",
   "main": "dist/index.js",
@@ -24,7 +24,9 @@
     "prepack": "node ../../scripts/sync-pkg-meta.mjs && pnpm run clean && tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch",
     "pretest": "node ../../scripts/sync-pkg-meta.mjs",
-    "test": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=json-summary --coverage.reportsDirectory=coverage",
+    "pretest:coverage": "node ../../scripts/sync-pkg-meta.mjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=json-summary --coverage.reportsDirectory=coverage",
     "test:watch": "vitest",
     "pretypecheck": "node ../../scripts/sync-pkg-meta.mjs",
     "typecheck": "tsc --noEmit",
@@ -36,9 +38,9 @@
   },
   "devDependencies": {
     "@agentscript/parser": "workspace:*",
-    "tree-sitter": "^0.25.0",
-    "typescript": "^5.8.3",
-    "vitest": "^4.1.11"
+    "tree-sitter": "^0.25.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "agentscript",

@@ -62,9 +62,9 @@ export function compileTransition(
   const tools: Tool[] = [];
   const handOffActions: HandOffAction[] = [];
 
-  // A set here runs before the target agent returns, so @outputs does not
-  // exist yet. The set is left out. The handoff-output-set lint rule reports it.
-  // Parse transition clauses from body
+  // Statements outside the supported transition clauses below are omitted.
+  // The transition-set-ignored lint rule reports them before compilation.
+  // Parse transition clauses from body.
   const transitions: TransitionTarget[] = [];
   let availableWhenCondition: string | undefined;
 

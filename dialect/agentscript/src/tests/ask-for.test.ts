@@ -687,3 +687,156 @@ subagent gather:
     expect(codes(source, 'collect-target-already-set')).toHaveLength(1);
   });
 });
+
+describe('collect-target-already-set: branch and procedure scoping', () => {
+  const CODE = 'collect-target-already-set';
+
+  /** 0-based line of each warning, to tell apart several `ask for`s. */
+  function warnedLines(source: string): number[] {
+    return codes(source, CODE).map(d => d.range.start.line);
+  }
+
+  it('an `else` sees the literal from before the `if`, even if the `if` body reset it', () => {
+    const source = `variables:
+  city: mutable string
+  region: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      set @variables.city = ""
+      if @variables.region == "eu":
+        set @variables.city = None
+      else:
+        ask for @variables.city
+          instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(1);
+  });
+
+  it('an `else` sees the literal default, even if the `if` body overwrote it', () => {
+    const source = `variables:
+  city: mutable string = ""
+  region: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      if @variables.region == "eu":
+        set @variables.city = @variables.region
+      else:
+        ask for @variables.city
+          instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(1);
+  });
+
+  it('a literal `set` inside an `if` body applies later in that body', () => {
+    const source = `variables:
+  city: mutable string
+  region: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      if @variables.region == "eu":
+        set @variables.city = ""
+        ask for @variables.city
+          instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(1);
+  });
+
+  it('a nested `else` sees the outer body, the outer `else` and later code do not', () => {
+    const source = `variables:
+  city: mutable string
+  region: mutable string
+  country: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      if @variables.region == "eu":
+        set @variables.city = ""
+        if @variables.country == "fr":
+          set @variables.city = None
+        else:
+          ask for @variables.city
+            instructions: "Which city are you in?"
+      else:
+        ask for @variables.city
+          instructions: "Which city are you in?"
+      ask for @variables.city
+        instructions: "Which city are you in?"
+`;
+    expect(warnedLines(source)).toEqual([13]);
+  });
+
+  it('an `else if` does not see a literal set in the `if` body before it', () => {
+    const source = `variables:
+  city: mutable string
+  region: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      if @variables.region == "eu":
+        set @variables.city = ""
+      else if @variables.region == "us":
+        ask for @variables.city
+          instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(0);
+  });
+
+  it('a literal `set` inside a `run` body is forgotten after the run', () => {
+    const source = `variables:
+  city: mutable string
+subagent intake:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      run @actions.lookup_city
+        set @variables.city = ""
+      ask for @variables.city
+        instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(0);
+  });
+
+  it('a literal `set` in one procedure does not carry into another', () => {
+    const source = `variables:
+  city: mutable string
+subagent first:
+  description: "Set a city."
+  reasoning:
+    instructions: ->
+      set @variables.city = ""
+subagent second:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      ask for @variables.city
+        instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(0);
+  });
+
+  it('resetting a literal default in one procedure does not carry into another', () => {
+    const source = `variables:
+  city: mutable string = ""
+subagent first:
+  description: "Reset the city."
+  reasoning:
+    instructions: ->
+      set @variables.city = None
+subagent second:
+  description: "Gather a city."
+  reasoning:
+    instructions: ->
+      ask for @variables.city
+        instructions: "Which city are you in?"
+`;
+    expect(codes(source, CODE)).toHaveLength(1);
+  });
+});

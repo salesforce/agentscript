@@ -420,16 +420,22 @@ export function getWildcardPrefixes(
 ): readonly WildcardPrefix[] {
   return (
     ((schema as Record<string, unknown>)[WILDCARD_KEY] as
-      | readonly WildcardPrefix[]
-      | undefined) ?? []
+      readonly WildcardPrefix[] | undefined) ?? []
   );
 }
 
-/** Resolve a field name against wildcard prefixes. Returns the full WildcardPrefix or undefined. */
+/**
+ * Resolve a field name against wildcard prefixes. Returns the full WildcardPrefix or undefined.
+ *
+ * `__`-prefixed names never match: they are reserved for internal AST
+ * properties (`__kind`, `__cst`, …), and a wildcard field with such a name
+ * would overwrite them. Schema fields have the same rule (validateSchemaFields).
+ */
 export function resolveWildcardPrefix(
   schema: Schema | Record<string, FieldType>,
   fieldName: string
 ): WildcardPrefix | undefined {
+  if (fieldName.startsWith('__')) return undefined;
   for (const wp of getWildcardPrefixes(schema)) {
     if (
       fieldName.startsWith(wp.prefix) &&
@@ -637,11 +643,7 @@ export function keywordNames(keywords: readonly KeywordInfo[]): string[] {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface FieldTypeBase<V = any, F = V> {
   readonly __fieldKind:
-    | 'Block'
-    | 'TypedMap'
-    | 'Collection'
-    | 'Primitive'
-    | 'Sequence';
+    'Block' | 'TypedMap' | 'Collection' | 'Primitive' | 'Sequence';
   /**
    * Phantom field carrying the type that appears on a parent block when this
    * field type is used in a schema. For primitives F = V. For NamedBlock
@@ -954,10 +956,7 @@ export interface GlobalScopeMember {
  *   or the list-with-element-fields variant).
  */
 export type GlobalScopeMemberDecl =
-  | null
-  | CorePrimitiveType
-  | ReadonlySet<string>
-  | GlobalScopeMemberSpec;
+  null | CorePrimitiveType | ReadonlySet<string> | GlobalScopeMemberSpec;
 
 /** The full declaration form for a global-scope member. */
 export interface GlobalScopeMemberSpec {
@@ -968,8 +967,7 @@ export interface GlobalScopeMemberSpec {
    * sub-member name. Recurses to arbitrary depth via nested specs.
    */
   readonly subMembers?:
-    | ReadonlySet<string>
-    | ReadonlyMap<string, GlobalScopeMemberDecl>;
+    ReadonlySet<string> | ReadonlyMap<string, GlobalScopeMemberDecl>;
   /** True when the member is a homogeneous list reached via subscript/slice. */
   readonly list?: true;
   /** Legal element attribute names for a list-typed member. */
@@ -986,8 +984,7 @@ export interface GlobalScopeMemberSpec {
  * that matches any name.
  */
 export type GlobalScopeMembers =
-  | ReadonlySet<string>
-  | ReadonlyMap<string, GlobalScopeMemberDecl>;
+  ReadonlySet<string> | ReadonlyMap<string, GlobalScopeMemberDecl>;
 
 /** True when a {@link GlobalScopeMember} is the list-with-element-fields variant. */
 export function isGlobalScopeListMember(

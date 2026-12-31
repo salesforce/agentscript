@@ -20,8 +20,7 @@ import {
   ShowAndReturnStatement,
   BooleanLiteral,
   AtIdentifier,
-  forEachExpressionChild,
-  isAstNodeLike,
+  walkAstExpressions,
 } from '@agentscript/language';
 import type { CompilerContext } from '../compiler-context.js';
 import type {
@@ -561,13 +560,14 @@ function compileConditionalSet(
   };
 }
 
-/** Whether `expr` references `@outputs` anywhere. */
+/**
+ * Whether `expr` references `@outputs` anywhere. Walks iteratively: a long
+ * `a or b or c ...` chain nests one level per operand.
+ */
 function readsOutputs(expr: unknown): boolean {
-  if (expr instanceof AtIdentifier) return expr.name === 'outputs';
-  if (!isAstNodeLike(expr)) return false;
   let found = false;
-  forEachExpressionChild(expr, child => {
-    found ||= readsOutputs(child);
+  walkAstExpressions(expr, node => {
+    found ||= node instanceof AtIdentifier && node.name === 'outputs';
   });
   return found;
 }

@@ -113,6 +113,8 @@ export function lintDiagnostic(
   code: string,
   options?: {
     suggestion?: string;
+    /** Lines of replacement text a quick fix can apply verbatim. */
+    replacement?: string[];
     tags?: DiagnosticTag[];
     /** Named resource this diagnostic is about — see `Diagnostic['data'].target`. */
     target?: { type: string; name: string };
@@ -120,6 +122,7 @@ export function lintDiagnostic(
 ): Diagnostic {
   const data = {
     ...(options?.suggestion ? { suggestion: options.suggestion } : {}),
+    ...(options?.replacement ? { replacement: options.replacement } : {}),
     ...(options?.target ? { target: options.target } : {}),
   };
   return {

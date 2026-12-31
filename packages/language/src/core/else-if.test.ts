@@ -42,11 +42,9 @@ function parseProcBody(source: string) {
   // Walk the NamedCollectionBlock structure: result.value.proc is a NamedMap
   // whose `__children` array holds entries shaped { name, value, ... }.
   const proc = (result.value as { proc?: unknown }).proc as
-    | { __children?: Array<{ name: string; value: unknown }> }
-    | undefined;
+    { __children?: Array<{ name: string; value: unknown }> } | undefined;
   const main = proc?.__children?.find(c => c.name === 'main')?.value as
-    | { body?: { statements?: unknown[] } }
-    | undefined;
+    { body?: { statements?: unknown[] } } | undefined;
   const stmts = main?.body?.statements ?? [];
   return { stmts, diagnostics: result.diagnostics };
 }
